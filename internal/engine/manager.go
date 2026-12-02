@@ -234,12 +234,17 @@ func (m *Manager) unlockVaultAndNotify(dek []byte) error {
 	if err := m.vault.Unlock(dek); err != nil {
 		return err
 	}
+	log.Printf("[Vault] Key vault unlocked (DEK loaded into memory)")
 	m.notifyVaultStateChanged(true)
 	return nil
 }
 
-func (m *Manager) lockVaultAndNotify() {
+func (m *Manager) lockVaultAndNotify(reason string) {
+	wasUnlocked := m.vault.IsUnlocked()
 	m.vault.Lock()
+	if wasUnlocked {
+		log.Printf("[Vault] Key vault locked (DEK cleared from memory): %s", reason)
+	}
 	m.notifyVaultStateChanged(false)
 }
 
@@ -270,7 +275,7 @@ func (m *Manager) Unlock(password string) error {
 
 // Lock locks the vault
 func (m *Manager) Lock() {
-	m.lockVaultAndNotify()
+	m.lockVaultAndNotify("explicit lock request")
 }
 
 // ChangePassword verifies oldPassword, re-encrypts the DEK with newPassword, updates config.json, and unlocks the vault
@@ -353,7 +358,7 @@ func (m *Manager) ResetSessionSecret() error {
 		return fmt.Errorf("failed to save config: %w", err)
 	}
 
-	m.lockVaultAndNotify()
+	m.lockVaultAndNotify("session secret reset (logout all)")
 	return nil
 }
 

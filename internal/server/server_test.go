@@ -44,6 +44,101 @@ func setupTestServer(t *testing.T) (*Server, string, string) {
 	return srv, tempDir, pass
 }
 
+func TestLogoutDoesNotLockVault(t *testing.T) {
+	srv, tempDir, initPass := setupTestServer(t)
+	defer os.RemoveAll(tempDir)
+
+	loginBody, _ := json.Marshal(map[string]string{"password": initPass})
+	req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(loginBody))
+	w := httptest.NewRecorder()
+	srv.router.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("Login failed: code %d, body: %s", w.Code, w.Body.String())
+	}
+	if !srv.mgr.IsUnlocked() {
+		t.Fatalf("Expected vault to be unlocked after login")
+	}
+
+	var cookie *http.Cookie
+	for _, c := range w.Result().Cookies() {
+		if c.Name == "easy42_session" {
+			cookie = c
+			break
+		}
+	}
+	if cookie == nil || cookie.Value == "" {
+		t.Fatalf("Expected a valid session cookie after login")
+	}
+
+	// A normal logout must only clear the browser session. The vault is shared
+	// by the whole cluster, so it must stay unlocked.
+	logoutReq := httptest.NewRequest("POST", "/api/auth/logout", nil)
+	logoutReq.AddCookie(cookie)
+	logoutW := httptest.NewRecorder()
+	srv.router.ServeHTTP(logoutW, logoutReq)
+	if logoutW.Code != http.StatusOK {
+		t.Fatalf("Logout failed: code %d, body: %s", logoutW.Code, logoutW.Body.String())
+	}
+	if !srv.mgr.IsUnlocked() {
+		t.Fatalf("Normal logout must not lock the vault")
+	}
+
+	// The cookie returned to the client must be cleared.
+	for _, c := range logoutW.Result().Cookies() {
+		if c.Name == "easy42_session" && c.Value == "" && c.MaxAge < 0 {
+			return
+		}
+	}
+	t.Fatalf("Expected logout to clear the session cookie")
+}
+
+func TestUnauthenticatedLogoutDoesNotLockVault(t *testing.T) {
+	srv, tempDir, initPass := setupTestServer(t)
+	defer os.RemoveAll(tempDir)
+
+	if err := srv.mgr.Unlock(initPass); err != nil {
+		t.Fatalf("Failed to unlock vault: %v", err)
+	}
+
+	req := httptest.NewRequest("POST", "/api/auth/logout", nil)
+	w := httptest.NewRecorder()
+	srv.router.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("Logout failed: code %d, body: %s", w.Code, w.Body.String())
+	}
+	if !srv.mgr.IsUnlocked() {
+		t.Fatalf("Unauthenticated logout must not lock the vault")
+	}
+}
+
+func TestExplicitLockStillLocksVault(t *testing.T) {
+	srv, tempDir, initPass := setupTestServer(t)
+	defer os.RemoveAll(tempDir)
+
+	loginBody, _ := json.Marshal(map[string]string{"password": initPass})
+	req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(loginBody))
+	w := httptest.NewRecorder()
+	srv.router.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("Login failed: code %d, body: %s", w.Code, w.Body.String())
+	}
+	if !srv.mgr.IsUnlocked() {
+		t.Fatalf("Expected vault to be unlocked after login")
+	}
+
+	cookie := w.Result().Cookies()[0]
+	lockReq := httptest.NewRequest("POST", "/api/auth/lock", nil)
+	lockReq.AddCookie(cookie)
+	lockW := httptest.NewRecorder()
+	srv.router.ServeHTTP(lockW, lockReq)
+	if lockW.Code != http.StatusOK {
+		t.Fatalf("Explicit lock failed: code %d, body: %s", lockW.Code, lockW.Body.String())
+	}
+	if srv.mgr.IsUnlocked() {
+		t.Fatalf("Explicit lock must lock the vault")
+	}
+}
+
 func TestChangePasswordAndLogoutAll(t *testing.T) {
 	srv, tempDir, initPass := setupTestServer(t)
 	defer os.RemoveAll(tempDir)
@@ -131,6 +226,9 @@ func TestChangePasswordAndLogoutAll(t *testing.T) {
 
 	if wLogoutAll.Code != http.StatusOK {
 		t.Fatalf("Expected 200 on logout all, got %d: %s", wLogoutAll.Code, wLogoutAll.Body.String())
+	}
+	if srv.mgr.IsUnlocked() {
+		t.Fatalf("Logout all must lock the vault")
 	}
 
 	// Verify session secret was changed in config.json

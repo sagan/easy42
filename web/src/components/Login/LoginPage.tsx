@@ -2,12 +2,13 @@ import React, { useState } from "react";
 import { Box, Card, CardContent, Typography, TextField, Button, CircularProgress, Alert, Chip } from "@mui/material";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import { api } from "../../api/client";
+import type { AuthStatus } from "../../types/api";
 import { Easy42Logo } from "../Logo/Easy42Logo";
 import { flushCacheAndServiceWorker } from "../../utils/pwa";
 import { useMesh } from "../../context/MeshContext";
 
 interface LoginPageProps {
-  onLoginSuccess: () => void;
+  onLoginSuccess: (status: AuthStatus) => void;
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
@@ -42,8 +43,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     setError(null);
 
     try {
-      await api.login(password);
-      onLoginSuccess();
+      const status = await api.login(password);
+      onLoginSuccess(status);
     } catch (err: unknown) {
       const e = err as Error;
       setError(e.message || "Invalid password");

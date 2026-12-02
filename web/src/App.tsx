@@ -15,7 +15,7 @@ import { EventsPage } from "./pages/EventsPage";
 import { LoginPage } from "./components/Login/LoginPage";
 
 const AppContent: React.FC = () => {
-  const { checkingAuth, authenticated, setAuthenticated, loadData, networkName } = useMesh();
+  const { checkingAuth, authenticated, setAuthenticated, setIsUnlocked, loadData, networkName } = useMesh();
   const location = useLocation();
 
   const netName = networkName || "Easy42";
@@ -80,8 +80,9 @@ const AppContent: React.FC = () => {
   if (!authenticated) {
     return (
       <LoginPage
-        onLoginSuccess={() => {
+        onLoginSuccess={(status) => {
           setAuthenticated(true);
+          setIsUnlocked(status.unlocked);
           loadData();
         }}
       />
