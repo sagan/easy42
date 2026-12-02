@@ -172,7 +172,7 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [initialSnapshot, setInitialSnapshot] = useState("");
-  const justOpenedRef = React.useRef(false);
+  const [initTick, setInitTick] = useState(0);
 
   const currentFormSnapshot = JSON.stringify({
     sshHost,
@@ -213,7 +213,6 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
 
   React.useEffect(() => {
     if (!open) {
-      justOpenedRef.current = false;
       setInitialSnapshot("");
       return;
     }
@@ -366,15 +365,18 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
       setProbeError(null);
       setSaveError(null);
     }
-    justOpenedRef.current = true;
+    const timer = window.setTimeout(() => {
+      setInitTick((t) => t + 1);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [open, nodeToEdit, initialClientParent]);
 
   React.useEffect(() => {
-    if (open && justOpenedRef.current) {
-      justOpenedRef.current = false;
+    if (open && initTick > 0) {
       setInitialSnapshot(currentFormSnapshot);
     }
-  });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initTick]);
 
   const isDirty = open && initialSnapshot !== "" && currentFormSnapshot !== initialSnapshot;
 

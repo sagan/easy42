@@ -144,7 +144,7 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [initialSnapshot, setInitialSnapshot] = useState("");
-  const justOpenedRef = useRef(false);
+  const [initTick, setInitTick] = useState(0);
 
   const currentFormSnapshot = JSON.stringify({
     fromNodeName,
@@ -203,7 +203,6 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
 
   useEffect(() => {
     if (!open) {
-      justOpenedRef.current = false;
       setInitialSnapshot("");
       return;
     }
@@ -251,7 +250,6 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
 
   useEffect(() => {
     if (!open) {
-      justOpenedRef.current = false;
       setInitialSnapshot("");
       return;
     }
@@ -260,7 +258,6 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
 
   useEffect(() => {
     if (!open) {
-      justOpenedRef.current = false;
       setInitialSnapshot("");
       return;
     }
@@ -413,15 +410,18 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
       lastExtPeerRef.current = "";
       lastInternalPeerRef.current = "";
     }
-    justOpenedRef.current = true;
+    const timer = window.setTimeout(() => {
+      setInitTick((t) => t + 1);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [open, linkToEdit, initialFrom, initialTo, nodes]);
 
   useEffect(() => {
-    if (open && justOpenedRef.current) {
-      justOpenedRef.current = false;
+    if (open && initTick > 0) {
       setInitialSnapshot(currentFormSnapshot);
     }
-  });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initTick]);
 
   const isDirty = open && initialSnapshot !== "" && currentFormSnapshot !== initialSnapshot;
 
