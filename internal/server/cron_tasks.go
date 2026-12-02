@@ -36,7 +36,8 @@ func (s *Server) handleCreateCronTask(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUpdateCronTask(w http.ResponseWriter, r *http.Request) {
 	var task config.CronTask
-	if err := json.NewDecoder(r.Body).Decode(&task); err != nil {
+	expectedUpdatedAt, err := decodeJSONWithCAS(r, &task)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid JSON body: "+err.Error())
 		return
 	}
@@ -46,8 +47,11 @@ func (s *Server) handleUpdateCronTask(w http.ResponseWriter, r *http.Request) {
 		task.ID = id
 	}
 
-	saved, err := s.mgr.SaveCronTask(task)
+	saved, err := s.mgr.SaveCronTask(task, expectedUpdatedAt)
 	if err != nil {
+		if writeConflictIfMatch(w, err) {
+			return
+		}
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}

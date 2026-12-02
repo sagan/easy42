@@ -211,6 +211,7 @@ func TestCustomAPIServerEndpoints(t *testing.T) {
 	if wUp.Code != http.StatusOK {
 		t.Fatalf("failed to update API: %d", wUp.Code)
 	}
+	_ = json.Unmarshal(wUp.Body.Bytes(), &created)
 
 	// 9b. Verify calling disabled API returns 403 Forbidden
 	reqDisabledCall := httptest.NewRequest("GET", "/api/custom/fleet-info", nil)

@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -164,6 +165,7 @@ type NetworkPolicy struct {
 	BirdExportFilter    string      `json:"bird_export_filter,omitempty"` // Custom BIRD snippet appended to export filter block end
 	BirdPreSnippet      string      `json:"bird_pre_snippet,omitempty"`   // Custom BIRD snippet inserted in early position of bird_easy42.conf (before bird_hooks_pre)
 	BirdPostSnippet     string      `json:"bird_post_snippet,omitempty"`  // Custom BIRD snippet appended at end of bird_easy42.conf (before bird_hooks)
+	UpdatedAt           time.Time   `json:"updated_at,omitempty"`         // Last updated timestamp
 }
 
 // EffectiveBirdImportFilter returns the configured BIRD import filter snippet or empty string if unset

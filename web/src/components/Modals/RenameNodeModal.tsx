@@ -16,6 +16,7 @@ import { Tag, Server, Globe, AlertCircle, CheckCircle2 } from "lucide-react";
 import { Node } from "../../types/api";
 import { api } from "../../api/client";
 import { getInterfaceName } from "../../utils/interface";
+import { guardDirtyClose } from "../../utils/dialog";
 
 interface RenameNodeModalProps {
   node: Node | null;
@@ -47,6 +48,7 @@ export const RenameNodeModal: React.FC<RenameNodeModalProps> = ({
 
   if (!node) return null;
 
+  const isDirty = newName !== node.name;
   const trimmedNewName = newName.trim();
   const isSameName = trimmedNewName.toLowerCase() === node.name.toLowerCase();
   const nameExists = existingNodes.some(
@@ -76,7 +78,7 @@ export const RenameNodeModal: React.FC<RenameNodeModalProps> = ({
     setError(null);
 
     try {
-      const updated = await api.renameNode(node.name, trimmedNewName);
+      const updated = await api.renameNode(node.name, trimmedNewName, node.modified_at);
       onNodeRenamed(node.name, updated);
       onClose();
     } catch (err: unknown) {
@@ -90,7 +92,8 @@ export const RenameNodeModal: React.FC<RenameNodeModalProps> = ({
   return (
     <Dialog
       open={open}
-      onClose={saving ? undefined : onClose}
+      onClose={saving ? undefined : guardDirtyClose(isDirty, onClose)}
+      disableEscapeKeyDown={isDirty || saving}
       maxWidth="xs"
       fullWidth
       PaperProps={{

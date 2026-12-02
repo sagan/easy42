@@ -1,6 +1,9 @@
 package config
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 // ParameterType defines the UI input type and validation rule for task parameters
 type ParameterType string
@@ -42,6 +45,7 @@ type LookingGlassTask struct {
 	Params      []TaskParam `json:"params"`
 	IsBuiltin   bool        `json:"is_builtin,omitempty"`
 	TimeoutSec  int         `json:"timeout_sec,omitempty"`
+	UpdatedAt   time.Time   `json:"updated_at,omitempty"`
 }
 
 // DefaultLookingGlassTasks returns the built-in Looking Glass task templates

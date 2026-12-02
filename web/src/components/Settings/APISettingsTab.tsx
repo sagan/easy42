@@ -44,6 +44,7 @@ import {
 } from "lucide-react";
 import { useMesh } from "../../context/MeshContext";
 import { api } from "../../api/client";
+import { guardDirtyClose } from "../../utils/dialog";
 import type { CustomAPI, CustomAPITestResponse } from "../../types/api";
 import { generatePassword } from "../../utils/common";
 
@@ -138,6 +139,21 @@ export const APISettingsTab: React.FC = () => {
   const [formHeaders, setFormHeaders] = useState<HeaderRow[]>([]);
   const [formTemplate, setFormTemplate] = useState("");
   const [formDisabled, setFormDisabled] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [initialSnapshot, setInitialSnapshot] = useState("");
+
+  const isDirty =
+    dialogOpen &&
+    JSON.stringify({
+      formId,
+      formName,
+      formDesc,
+      formContentType,
+      formToken,
+      formHeaders,
+      formTemplate,
+      formDisabled,
+    }) !== initialSnapshot;
   const [showToken, setShowToken] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -191,28 +207,60 @@ export const APISettingsTab: React.FC = () => {
     setShowToken(false);
     setTestResult(null);
     setTestError(null);
+    setFormError(null);
+    setInitialSnapshot(
+      JSON.stringify({
+        formId: "",
+        formName: "",
+        formDesc: "",
+        formContentType: "application/json",
+        formToken: "",
+        formHeaders: [],
+        formTemplate: TEMPLATE_PRESETS[0].template,
+        formDisabled: false,
+      }),
+    );
     setDialogOpen(true);
   };
 
   const handleOpenEdit = (target: CustomAPI) => {
-    setEditingApi(target);
-    setFormId(target.id);
-    setFormName(target.name || "");
-    setFormDesc(target.description || "");
-    setFormContentType(target.content_type || "application/json");
-    setFormToken(target.token || "");
+    const nm = target.name || "";
+    const desc = target.description || "";
+    const ct = target.content_type || "application/json";
+    const tok = target.token || "";
     const headersList: HeaderRow[] = [];
     if (target.extra_headers) {
       for (const [k, v] of Object.entries(target.extra_headers)) {
         headersList.push({ key: k, value: v });
       }
     }
+    const tmpl = target.template || "";
+    const dis = Boolean(target.disabled);
+    setEditingApi(target);
+    setFormId(target.id);
+    setFormName(nm);
+    setFormDesc(desc);
+    setFormContentType(ct);
+    setFormToken(tok);
     setFormHeaders(headersList);
-    setFormTemplate(target.template || "");
-    setFormDisabled(Boolean(target.disabled));
+    setFormTemplate(tmpl);
+    setFormDisabled(dis);
     setShowToken(false);
     setTestResult(null);
     setTestError(null);
+    setFormError(null);
+    setInitialSnapshot(
+      JSON.stringify({
+        formId: target.id,
+        formName: nm,
+        formDesc: desc,
+        formContentType: ct,
+        formToken: tok,
+        formHeaders: headersList,
+        formTemplate: tmpl,
+        formDisabled: dis,
+      }),
+    );
     setDialogOpen(true);
   };
 
@@ -296,11 +344,11 @@ export const APISettingsTab: React.FC = () => {
   const handleSaveAPI = async () => {
     const cleanId = formId.trim();
     if (!cleanId) {
-      setError("API ID is required");
+      setFormError("API ID is required");
       return;
     }
     if (!formTemplate.trim()) {
-      setError("API Template is required");
+      setFormError("API Template is required");
       return;
     }
 
@@ -320,11 +368,12 @@ export const APISettingsTab: React.FC = () => {
       extra_headers: extraHeadersMap,
       template: formTemplate,
       disabled: formDisabled,
+      ...(editingApi ? { modified_at: editingApi.modified_at } : {}),
     };
 
     try {
       setSaving(true);
-      setError(null);
+      setFormError(null);
       if (editingApi) {
         await api.updateCustomAPI(editingApi.id, payload);
         setStateToast({
@@ -342,7 +391,7 @@ export const APISettingsTab: React.FC = () => {
       await fetchAPIs();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to save API";
-      setError(msg);
+      setFormError(msg);
       setStateToast({
         message: msg,
         severity: "error",
@@ -822,7 +871,8 @@ export const APISettingsTab: React.FC = () => {
       {/* Create / Edit Dialog */}
       <Dialog
         open={dialogOpen}
-        onClose={() => !saving && setDialogOpen(false)}
+        onClose={saving ? undefined : guardDirtyClose(isDirty, () => setDialogOpen(false))}
+        disableEscapeKeyDown={isDirty || saving}
         maxWidth="md"
         fullWidth
         PaperProps={{
@@ -850,6 +900,11 @@ export const APISettingsTab: React.FC = () => {
         </DialogTitle>
 
         <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 1, pt: 2, pb: 2 }}>
+          {formError && (
+            <Alert severity="error" sx={{ mb: 1 }}>
+              {formError}
+            </Alert>
+          )}
           {/* Top row: ID and Content Type */}
           <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
             <Box sx={{ flex: 1, minWidth: 240 }}>

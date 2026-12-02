@@ -217,7 +217,7 @@ func (m *Manager) GetApps() ([]config.App, error) {
 }
 
 // SaveApp creates or updates an App definition
-func (m *Manager) SaveApp(app config.App) (config.App, error) {
+func (m *Manager) SaveApp(app config.App, expectedUpdatedAt ...*time.Time) (config.App, error) {
 	if err := config.ValidateApp(app); err != nil {
 		return app, err
 	}
@@ -225,6 +225,7 @@ func (m *Manager) SaveApp(app config.App) (config.App, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	_, _ = m.store.CheckFileModified()
 	err := m.store.Update(func(cfg *config.Config) error {
 		now := time.Now()
 		if app.ID == "" {
@@ -250,6 +251,9 @@ func (m *Manager) SaveApp(app config.App) (config.App, error) {
 		found := false
 		for i, existing := range cfg.Apps {
 			if existing.ID == app.ID {
+				if err := checkCASTimestamp(existing.UpdatedAt, expectedUpdatedAt...); err != nil {
+					return err
+				}
 				if existing.Name != app.Name {
 					m.appStatusesMu.Lock()
 					for _, nodeMap := range m.appStatuses {
@@ -276,7 +280,7 @@ func (m *Manager) SaveApp(app config.App) (config.App, error) {
 }
 
 // RenameApp renames an existing app by ID
-func (m *Manager) RenameApp(appID string, newName string) (config.App, error) {
+func (m *Manager) RenameApp(appID string, newName string, expectedUpdatedAt ...*time.Time) (config.App, error) {
 	newName = strings.TrimSpace(newName)
 	if err := config.ValidateAppName(newName); err != nil {
 		return config.App{}, err
@@ -299,6 +303,9 @@ func (m *Manager) RenameApp(appID string, newName string) (config.App, error) {
 
 	if appIndex == -1 {
 		return config.App{}, fmt.Errorf("app '%s' not found", appID)
+	}
+	if err := checkCASTimestamp(cfg.Apps[appIndex].UpdatedAt, expectedUpdatedAt...); err != nil {
+		return config.App{}, err
 	}
 
 	if strings.EqualFold(oldName, newName) {
@@ -584,7 +591,7 @@ func (m *Manager) GetAppVariables() ([]config.AppVariable, error) {
 }
 
 // SaveAppVariable creates or updates a global app variable
-func (m *Manager) SaveAppVariable(variable config.AppVariable) (config.AppVariable, error) {
+func (m *Manager) SaveAppVariable(variable config.AppVariable, expectedUpdatedAt ...*time.Time) (config.AppVariable, error) {
 	variable.Key = strings.TrimSpace(variable.Key)
 	if err := config.ValidateVariableKey(variable.Key); err != nil {
 		return variable, err
@@ -600,6 +607,9 @@ func (m *Manager) SaveAppVariable(variable config.AppVariable) (config.AppVariab
 	found := false
 	for i, existing := range cfg.AppVariables {
 		if existing.Key == variable.Key {
+			if err := checkCASTimestamp(existing.UpdatedAt, expectedUpdatedAt...); err != nil {
+				return variable, err
+			}
 			cfg.AppVariables[i] = variable
 			found = true
 			break

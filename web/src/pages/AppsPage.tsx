@@ -104,6 +104,7 @@ import { NodeSelector } from "../components/Common/NodeSelector";
 import { resolveHomepageUrl, isHttpUrl } from "../utils/appUrl";
 import { RenameAppModal } from "../components/Modals/RenameAppModal";
 import { SSHKeysTab } from "../components/Apps/SSHKeysTab";
+import { guardDirtyClose } from "../utils/dialog";
 
 const DOCKER_SAMPLE = `version: '3.8'
 services:
@@ -615,16 +616,67 @@ export const AppsPage: React.FC = () => {
 
   // Variable Modal State
   const [varModalOpen, setVarModalOpen] = useState(false);
+  const [editingVar, setEditingVar] = useState<AppVariable | null>(null);
   const [varKey, setVarKey] = useState("");
   const [varVal, setVarVal] = useState("");
   const [varDesc, setVarDesc] = useState("");
   const [varIsSecret, setVarIsSecret] = useState(false);
   const [savingVar, setSavingVar] = useState(false);
+  const [varFormError, setVarFormError] = useState<string | null>(null);
+  const [varInitialSnapshot, setVarInitialSnapshot] = useState("");
   const [deleteVarKey, setDeleteVarKey] = useState<string | null>(null);
 
   // Saving / Delete states
   const [savingApp, setSavingApp] = useState(false);
+  const [appFormError, setAppFormError] = useState<string | null>(null);
+  const [appInitialSnapshot, setAppInitialSnapshot] = useState("");
   const [deleteApp, setDeleteApp] = useState<App | null>(null);
+
+  const currentVarSnapshot = JSON.stringify({ varKey, varVal, varDesc, varIsSecret });
+  useEffect(() => {
+    if (varModalOpen) {
+      setVarInitialSnapshot(currentVarSnapshot);
+      setVarFormError(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [varModalOpen]);
+  const isVarDirty = varModalOpen && currentVarSnapshot !== varInitialSnapshot;
+
+  const currentAppSnapshot = JSON.stringify({
+    formName,
+    formDesc,
+    formGroup,
+    formTags,
+    formNote,
+    formUrl,
+    formType,
+    formMain,
+    formCronExpr,
+    formCronCmd,
+    formEnv,
+    formSelector,
+    formPublished,
+    formEnabled,
+    formFiles,
+    formVersion,
+    formArtifactEnabled,
+    formArtifactSourceMode,
+    formArtifactUrl,
+    formArtifactGithubRepo,
+    formArtifactGithubVersion,
+    formArtifactGithubPattern,
+    formArtifactFiles,
+    formArtifactChecksums,
+    formArtifactArchMapping,
+  });
+  useEffect(() => {
+    if (modalOpen) {
+      setAppInitialSnapshot(currentAppSnapshot);
+      setAppFormError(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modalOpen]);
+  const isAppDirty = modalOpen && currentAppSnapshot !== appInitialSnapshot;
 
   const managedNodes = useMemo(() => {
     return nodes.filter((n) => !n.is_external && !n.is_client);
@@ -1070,8 +1122,10 @@ export const AppsPage: React.FC = () => {
         selector: formSelector,
         published: formPublished,
         enabled: formEnabled,
+        ...(editingApp ? { updated_at: editingApp.updated_at } : {}),
       };
 
+      setAppFormError(null);
       if (editingApp) {
         const updated = await api.updateApp(editingApp.id, payload);
         setApps((prev) => prev.map((a) => (a.id === editingApp.id ? updated : a)));
@@ -1090,7 +1144,7 @@ export const AppsPage: React.FC = () => {
 
       setModalOpen(false);
     } catch (e: any) {
-      alert(e.message || "Failed to save application");
+      setAppFormError(e.message || "Failed to save application");
     } finally {
       setSavingApp(false);
     }
@@ -1366,44 +1420,50 @@ export const AppsPage: React.FC = () => {
 
   // Variable Actions
   const openCreateVarModal = () => {
+    setEditingVar(null);
     setVarKey("");
     setVarVal("");
     setVarDesc("");
     setVarIsSecret(false);
+    setVarFormError(null);
     setVarModalOpen(true);
   };
 
   const openEditVarModal = (v: AppVariable) => {
+    setEditingVar(v);
     setVarKey(v.key);
     setVarVal(v.value);
     setVarDesc(v.description || "");
     setVarIsSecret(!!v.is_secret);
+    setVarFormError(null);
     setVarModalOpen(true);
   };
 
   const handleSaveVariable = async () => {
     const cleanKey = varKey.trim().toUpperCase();
     if (!cleanKey) {
-      alert("Variable key cannot be empty");
+      setVarFormError("Variable key cannot be empty");
       return;
     }
     if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(cleanKey)) {
-      alert("Variable key must be a valid identifier (e.g. DOMAIN, API_PORT, DB_PASS)");
+      setVarFormError("Variable key must be a valid identifier (e.g. DOMAIN, API_PORT, DB_PASS)");
       return;
     }
 
     try {
       setSavingVar(true);
+      setVarFormError(null);
       await api.saveAppVariable({
         key: cleanKey,
         value: varVal,
         description: varDesc.trim(),
         is_secret: varIsSecret,
+        ...(editingVar ? { updated_at: editingVar.updated_at } : {}),
       });
       setVarModalOpen(false);
       await loadVariables();
     } catch (e: any) {
-      alert(e.message || "Failed to save variable");
+      setVarFormError(e.message || "Failed to save variable");
     } finally {
       setSavingVar(false);
     }
@@ -5075,7 +5135,13 @@ export const AppsPage: React.FC = () => {
       {/* ========================================================================================= */}
       {/* VARIABLE CREATE / EDIT MODAL                                                              */}
       {/* ========================================================================================= */}
-      <Dialog open={varModalOpen} onClose={() => setVarModalOpen(false)} maxWidth="sm" fullWidth>
+      <Dialog
+        open={varModalOpen}
+        onClose={savingVar ? undefined : guardDirtyClose(isVarDirty, () => setVarModalOpen(false))}
+        disableEscapeKeyDown={isVarDirty || savingVar}
+        maxWidth="sm"
+        fullWidth
+      >
         <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, pb: 1 }}>
           <Box
             sx={{
@@ -5096,6 +5162,7 @@ export const AppsPage: React.FC = () => {
           </Typography>
         </DialogTitle>
         <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 1, pt: 2 }}>
+          {varFormError && <Alert severity="error">{varFormError}</Alert>}
           <TextField
             fullWidth
             label="Variable Key"
@@ -5223,7 +5290,8 @@ export const AppsPage: React.FC = () => {
       {/* ========================================================================================= */}
       <Dialog
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={savingApp ? undefined : guardDirtyClose(isAppDirty, () => setModalOpen(false))}
+        disableEscapeKeyDown={isAppDirty || savingApp}
         maxWidth="lg"
         fullWidth
         PaperProps={{
@@ -5312,6 +5380,11 @@ export const AppsPage: React.FC = () => {
         </Box>
 
         <DialogContent sx={{ p: 1 }}>
+          {appFormError && (
+            <Alert severity="error" sx={{ mb: 1.5 }}>
+              {appFormError}
+            </Alert>
+          )}
           {/* Quick Variables Insert Chips Bar */}
           {(modalTab === "env" || modalTab === "files") && (
             <Box

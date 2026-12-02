@@ -17,6 +17,7 @@ import {
 import { Edit2, Plus, Trash2, X } from "lucide-react";
 import type { DNSSSHFPAlgorithm, DNSSSHFPRule, Node } from "../../types/api";
 import { ALL_NODES_SELECTOR, isAllNodesSelector, NodeSelector, resolveSelector } from "../Common/NodeSelector";
+import { guardDirtyClose } from "../../utils/dialog";
 
 interface DNSSSHFPRulesSectionProps {
   rules: DNSSSHFPRule[];
@@ -59,6 +60,9 @@ export const DNSSSHFPRulesSection: React.FC<DNSSSHFPRulesSectionProps> = ({
   const [formSelectorError, setFormSelectorError] = useState<string | null>(null);
   const [formAlgorithms, setFormAlgorithms] = useState<DNSSSHFPAlgorithm[]>([3, 4, 6]);
   const [formError, setFormError] = useState<string | null>(null);
+  const [initialSnapshot, setInitialSnapshot] = useState("");
+
+  const isDirty = dialogOpen && JSON.stringify({ formSelector, formAlgorithms }) !== initialSnapshot;
 
   const openAddDialog = () => {
     setEditingIndex(null);
@@ -66,16 +70,21 @@ export const DNSSSHFPRulesSection: React.FC<DNSSSHFPRulesSectionProps> = ({
     setFormSelectorError(null);
     setFormAlgorithms([3, 4, 6]);
     setFormError(null);
+    setInitialSnapshot(JSON.stringify({ formSelector: ALL_NODES_SELECTOR, formAlgorithms: [3, 4, 6] }));
     setDialogOpen(true);
   };
 
   const openEditDialog = (index: number) => {
     const rule = rules[index];
+    const sel = rule.target_nodes && Object.keys(rule.target_nodes).length > 0 ? rule.target_nodes : {};
+    const algs: DNSSSHFPAlgorithm[] =
+      Array.isArray(rule.algorithms) && rule.algorithms.length > 0 ? [...rule.algorithms] : [3, 4];
     setEditingIndex(index);
-    setFormSelector(rule.target_nodes && Object.keys(rule.target_nodes).length > 0 ? rule.target_nodes : {});
+    setFormSelector(sel);
     setFormSelectorError(null);
-    setFormAlgorithms(Array.isArray(rule.algorithms) && rule.algorithms.length > 0 ? [...rule.algorithms] : [3, 4]);
+    setFormAlgorithms(algs);
     setFormError(null);
+    setInitialSnapshot(JSON.stringify({ formSelector: sel, formAlgorithms: algs }));
     setDialogOpen(true);
   };
 
@@ -247,7 +256,8 @@ export const DNSSSHFPRulesSection: React.FC<DNSSSHFPRulesSectionProps> = ({
       {/* Add / Edit SSHFP Rule Dialog */}
       <Dialog
         open={dialogOpen}
-        onClose={() => setDialogOpen(false)}
+        onClose={guardDirtyClose(isDirty, () => setDialogOpen(false))}
+        disableEscapeKeyDown={isDirty}
         maxWidth="md"
         fullWidth
         PaperProps={{ sx: { borderRadius: 2 } }}

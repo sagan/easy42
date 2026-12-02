@@ -48,6 +48,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../../api/client";
+import { guardDirtyClose } from "../../utils/dialog";
 import { useMesh } from "../../context/MeshContext";
 import type {
   Node,
@@ -138,20 +139,43 @@ const SSHKeyRuleDialog: React.FC<{
   const [dstSelector, setDstSelector] = useState<Record<string, string>>({});
   const [selectorError, setSelectorError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [initialSnapshot, setInitialSnapshot] = useState("");
 
   useEffect(() => {
     if (!open) return;
     setError(null);
     setSelectorError(null);
-    setRuleId(rule?.id || "");
-    setType((rule?.type as SSHKeyRuleType) || "all");
-    setEnabled(rule ? rule.enabled : true);
+    const id = rule?.id || "";
+    const t = (rule?.type as SSHKeyRuleType) || "all";
+    const en = rule ? rule.enabled : true;
     const hasDirectKeys = Boolean(rule?.source_keys && rule.source_keys.trim());
-    setSourceMode(hasDirectKeys ? "keys" : "nodes");
-    setSrcSelector(rule?.src_selector || {});
-    setSourceKeys(rule?.source_keys || "");
-    setDstSelector(rule?.dst_selector || {});
+    const sm = hasDirectKeys ? "keys" : "nodes";
+    const ss = rule?.src_selector || {};
+    const sk = rule?.source_keys || "";
+    const ds = rule?.dst_selector || {};
+    setRuleId(id);
+    setType(t);
+    setEnabled(en);
+    setSourceMode(sm);
+    setSrcSelector(ss);
+    setSourceKeys(sk);
+    setDstSelector(ds);
+    setInitialSnapshot(
+      JSON.stringify({
+        ruleId: id,
+        type: t,
+        enabled: en,
+        sourceMode: sm,
+        srcSelector: ss,
+        sourceKeys: sk,
+        dstSelector: ds,
+      }),
+    );
   }, [open, rule]);
+
+  const isDirty =
+    open &&
+    JSON.stringify({ ruleId, type, enabled, sourceMode, srcSelector, sourceKeys, dstSelector }) !== initialSnapshot;
 
   const sourceKeyLineCount = useMemo(() => countSourceKeyLines(sourceKeys), [sourceKeys]);
 
@@ -191,6 +215,7 @@ const SSHKeyRuleDialog: React.FC<{
         source_keys: sourceMode === "keys" ? sourceKeys.trim() : "",
         dst_selector: dstSelector,
         enabled,
+        ...(rule ? { updated_at: rule.updated_at } : {}),
       });
     } catch (e: any) {
       setError(e?.message || "Failed to save SSH key rule");
@@ -198,7 +223,14 @@ const SSHKeyRuleDialog: React.FC<{
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth PaperProps={{ sx: { borderRadius: "16px" } }}>
+    <Dialog
+      open={open}
+      onClose={guardDirtyClose(isDirty, onClose)}
+      disableEscapeKeyDown={isDirty}
+      maxWidth="md"
+      fullWidth
+      PaperProps={{ sx: { borderRadius: "16px" } }}
+    >
       <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, pb: 1 }}>
         <Box
           sx={{

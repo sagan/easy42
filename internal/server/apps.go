@@ -40,7 +40,8 @@ func (s *Server) handleCreateApp(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUpdateApp(w http.ResponseWriter, r *http.Request) {
 	var app config.App
-	if err := json.NewDecoder(r.Body).Decode(&app); err != nil {
+	expectedUpdatedAt, err := decodeJSONWithCAS(r, &app)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid JSON body: "+err.Error())
 		return
 	}
@@ -50,8 +51,11 @@ func (s *Server) handleUpdateApp(w http.ResponseWriter, r *http.Request) {
 		app.ID = id
 	}
 
-	saved, err := s.mgr.SaveApp(app)
+	saved, err := s.mgr.SaveApp(app, expectedUpdatedAt)
 	if err != nil {
+		if writeConflictIfMatch(w, err) {
+			return
+		}
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -118,7 +122,8 @@ func (s *Server) handleRenameApp(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req renameAppRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	expectedUpdatedAt, err := decodeJSONWithCAS(r, &req)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid JSON body: "+err.Error())
 		return
 	}
@@ -129,8 +134,11 @@ func (s *Server) handleRenameApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	renamed, err := s.mgr.RenameApp(id, newName)
+	renamed, err := s.mgr.RenameApp(id, newName, expectedUpdatedAt)
 	if err != nil {
+		if writeConflictIfMatch(w, err) {
+			return
+		}
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -458,13 +466,17 @@ func (s *Server) handleGetAppVariables(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSaveAppVariable(w http.ResponseWriter, r *http.Request) {
 	var variable config.AppVariable
-	if err := json.NewDecoder(r.Body).Decode(&variable); err != nil {
+	expectedUpdatedAt, err := decodeJSONWithCAS(r, &variable)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
 		return
 	}
 
-	saved, err := s.mgr.SaveAppVariable(variable)
+	saved, err := s.mgr.SaveAppVariable(variable, expectedUpdatedAt)
 	if err != nil {
+		if writeConflictIfMatch(w, err) {
+			return
+		}
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}

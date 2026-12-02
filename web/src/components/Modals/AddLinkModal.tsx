@@ -41,6 +41,7 @@ import { MarkdownView } from "../Common/MarkdownView";
 import { derivePortFromIP } from "../../utils/port";
 import { resolvePeerEntrypoint, extractPort, formatEndpoint } from "../../utils/endpoint";
 import TextFieldWithCopy from "../Common/TextFieldWithCopy";
+import { guardDirtyClose } from "../../utils/dialog";
 
 export function getInterfaceNameWithSuffix(peerName: string, suffix: string, isExternal?: boolean): string {
   const cleanName = (peerName || "").trim();
@@ -142,6 +143,54 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [initialSnapshot, setInitialSnapshot] = useState("");
+  const justOpenedRef = useRef(false);
+
+  const currentFormSnapshot = JSON.stringify({
+    fromNodeName,
+    toNodeName,
+    fromPort,
+    toPort,
+    fromMtu,
+    toMtu,
+    fromUseIp,
+    toUseIp,
+    fromPolicy,
+    toPolicy,
+    fromCost,
+    toCost,
+    fromFwmark,
+    toFwmark,
+    fromPreference,
+    toPreference,
+    fromMark,
+    toMark,
+    fromRoutingPolicy,
+    toRoutingPolicy,
+    fromAddPaths,
+    toAddPaths,
+    fromNote,
+    toNote,
+    linkNote,
+    assignIPv4,
+    enableBFD,
+    linkDisabled,
+    enablePsk,
+    customPsk,
+    obfuscatorEnabled,
+    obfuscatorClientSide,
+    fromObfuscatorParams,
+    toObfuscatorParams,
+    linkType,
+    fromInterface,
+    toInterface,
+    fromAddress,
+    toAddress,
+    localAddress,
+    remoteAddress,
+    remotePort,
+    remotePublicKey,
+  });
 
   const { networkSettings: ctxNetworkSettings, loadData } = useMesh();
   const [networkSettings, setNetworkSettings] = useState<NetworkSettings | null>(ctxNetworkSettings);
@@ -153,7 +202,11 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
   }, [ctxNetworkSettings]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      justOpenedRef.current = false;
+      setInitialSnapshot("");
+      return;
+    }
     if (!ctxNetworkSettings) {
       api.getNetworkSettings().then(setNetworkSettings).catch(console.error);
     }
@@ -197,12 +250,20 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
   const managedPeerEndpoint = formatEndpoint(managedEP?.ip || managedNode?.host, managedListenPort);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      justOpenedRef.current = false;
+      setInitialSnapshot("");
+      return;
+    }
     api.getNetworkPolicies().then(setNetworkPolicies).catch(console.error);
   }, [open]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      justOpenedRef.current = false;
+      setInitialSnapshot("");
+      return;
+    }
     if (linkToEdit) {
       const isVirt =
         linkToEdit.type === "virtual" || linkToEdit.from?.type === "virtual" || linkToEdit.to?.type === "virtual";
@@ -352,7 +413,17 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
       lastExtPeerRef.current = "";
       lastInternalPeerRef.current = "";
     }
+    justOpenedRef.current = true;
   }, [open, linkToEdit, initialFrom, initialTo, nodes]);
+
+  useEffect(() => {
+    if (open && justOpenedRef.current) {
+      justOpenedRef.current = false;
+      setInitialSnapshot(currentFormSnapshot);
+    }
+  });
+
+  const isDirty = open && initialSnapshot !== "" && currentFormSnapshot !== initialSnapshot;
 
   // Update default policies when external status changes for new link
   useEffect(() => {
@@ -550,6 +621,7 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
             to_note: reqTo.note || "",
             disabled: linkDisabled,
             note: linkNote.trim(),
+            modified_at: linkToEdit.modified_at,
           });
           onLinkUpdated?.(updated);
         } else {
@@ -648,6 +720,7 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
             disable_bfd: !enableBFD,
             disabled: linkDisabled,
             note: linkNote.trim(),
+            modified_at: linkToEdit.modified_at,
           });
           onLinkUpdated?.(updated);
         } else {
@@ -779,6 +852,7 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
             disable_bfd: !enableBFD,
             disabled: linkDisabled,
             psk: pskVal,
+            modified_at: linkToEdit.modified_at,
           });
           onLinkUpdated?.(updated);
         } else {
@@ -893,6 +967,7 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
             disabled: linkDisabled,
             psk: pskVal,
             note: linkNote.trim(),
+            modified_at: linkToEdit.modified_at,
           });
           onLinkUpdated?.(updated);
         } else {
@@ -974,7 +1049,14 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth fullScreen={isMobile}>
+    <Dialog
+      open={open}
+      onClose={submitting ? undefined : guardDirtyClose(isDirty, onClose)}
+      disableEscapeKeyDown={isDirty || submitting}
+      maxWidth="md"
+      fullWidth
+      fullScreen={isMobile}
+    >
       <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, pb: 1, borderBottom: "1px solid #E2E8F0" }}>
         <Box
           sx={{

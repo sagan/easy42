@@ -20,7 +20,8 @@ func (s *Server) handleGetLookingGlassTasks(w http.ResponseWriter, r *http.Reque
 
 func (s *Server) handleSaveLookingGlassTask(w http.ResponseWriter, r *http.Request) {
 	var task config.LookingGlassTask
-	if err := json.NewDecoder(r.Body).Decode(&task); err != nil {
+	expectedUpdatedAt, err := decodeJSONWithCAS(r, &task)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid JSON body: "+err.Error())
 		return
 	}
@@ -30,8 +31,11 @@ func (s *Server) handleSaveLookingGlassTask(w http.ResponseWriter, r *http.Reque
 		task.ID = urlID
 	}
 
-	saved, err := s.mgr.SaveLookingGlassTask(task)
+	saved, err := s.mgr.SaveLookingGlassTask(task, expectedUpdatedAt)
 	if err != nil {
+		if writeConflictIfMatch(w, err) {
+			return
+		}
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}

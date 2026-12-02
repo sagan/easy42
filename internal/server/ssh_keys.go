@@ -97,7 +97,8 @@ func (s *Server) handleUpdateSSHKeyRule(w http.ResponseWriter, r *http.Request) 
 	}
 
 	var rule config.SSHKeyRule
-	if err := json.NewDecoder(r.Body).Decode(&rule); err != nil {
+	expectedUpdatedAt, err := decodeJSONWithCAS(r, &rule)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid JSON body: "+err.Error())
 		return
 	}
@@ -108,8 +109,11 @@ func (s *Server) handleUpdateSSHKeyRule(w http.ResponseWriter, r *http.Request) 
 	rule.CreatedAt = time.Time{}
 	rule.UpdatedAt = time.Time{}
 
-	saved, err := s.mgr.UpdateSSHKeyRule(id, rule)
+	saved, err := s.mgr.UpdateSSHKeyRule(id, rule, expectedUpdatedAt)
 	if err != nil {
+		if writeConflictIfMatch(w, err) {
+			return
+		}
 		if strings.Contains(err.Error(), "not found") {
 			writeError(w, http.StatusNotFound, err.Error())
 			return

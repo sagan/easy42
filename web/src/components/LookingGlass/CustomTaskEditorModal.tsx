@@ -20,6 +20,7 @@ import {
 } from "@mui/material";
 import { X, Plus, Trash2, Settings2 } from "lucide-react";
 import { LookingGlassTask, TaskParam, ParameterType } from "../../types/api";
+import { guardDirtyClose } from "../../utils/dialog";
 
 interface CustomTaskEditorModalProps {
   open: boolean;
@@ -38,24 +39,27 @@ export const CustomTaskEditorModal: React.FC<CustomTaskEditorModalProps> = ({ op
   const [params, setParams] = useState<TaskParam[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [initialSnapshot, setInitialSnapshot] = useState("");
 
   useEffect(() => {
     if (taskToEdit) {
-      setName(taskToEdit.name || "");
-      setDescription(taskToEdit.description || "");
-      setCategory(taskToEdit.category || "Custom");
-      setCommandTmpl(taskToEdit.command_tmpl || "");
-      setParser(taskToEdit.parser || "raw");
-      setTimeoutSec(taskToEdit.timeout_sec || 15);
-      setParams(taskToEdit.params || []);
+      const n = taskToEdit.name || "";
+      const d = taskToEdit.description || "";
+      const c = taskToEdit.category || "Custom";
+      const ct = taskToEdit.command_tmpl || "";
+      const p = taskToEdit.parser || "raw";
+      const ts = taskToEdit.timeout_sec || 15;
+      const pr = taskToEdit.params || [];
+      setName(n);
+      setDescription(d);
+      setCategory(c);
+      setCommandTmpl(ct);
+      setParser(p);
+      setTimeoutSec(ts);
+      setParams(pr);
+      setInitialSnapshot(JSON.stringify({ name: n, description: d, category: c, commandTmpl: ct, parser: p, timeoutSec: ts, params: pr }));
     } else {
-      setName("");
-      setDescription("");
-      setCategory("Custom");
-      setCommandTmpl("ping -c {{count}} {{target}}");
-      setParser("ping");
-      setTimeoutSec(15);
-      setParams([
+      const defaultParams: TaskParam[] = [
         {
           key: "target",
           label: "Target Host or IP",
@@ -70,10 +74,32 @@ export const CustomTaskEditorModal: React.FC<CustomTaskEditorModalProps> = ({ op
           required: false,
           default_value: "4",
         },
-      ]);
+      ];
+      setName("");
+      setDescription("");
+      setCategory("Custom");
+      setCommandTmpl("ping -c {{count}} {{target}}");
+      setParser("ping");
+      setTimeoutSec(15);
+      setParams(defaultParams);
+      setInitialSnapshot(
+        JSON.stringify({
+          name: "",
+          description: "",
+          category: "Custom",
+          commandTmpl: "ping -c {{count}} {{target}}",
+          parser: "ping",
+          timeoutSec: 15,
+          params: defaultParams,
+        }),
+      );
     }
     setError(null);
   }, [taskToEdit, open]);
+
+  const isDirty =
+    open &&
+    JSON.stringify({ name, description, category, commandTmpl, parser, timeoutSec, params }) !== initialSnapshot;
 
   const handleAddParam = () => {
     const key = `param_${params.length + 1}`;
@@ -126,6 +152,7 @@ export const CustomTaskEditorModal: React.FC<CustomTaskEditorModalProps> = ({ op
         timeout_sec: timeoutSec,
         params,
         is_builtin: false,
+        ...(taskToEdit ? { updated_at: taskToEdit.updated_at } : {}),
       };
       await onSave(payload);
       onClose();
@@ -138,7 +165,7 @@ export const CustomTaskEditorModal: React.FC<CustomTaskEditorModalProps> = ({ op
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
+    <Dialog open={open} onClose={guardDirtyClose(isDirty, onClose)} disableEscapeKeyDown={isDirty} maxWidth="md" fullWidth>
       <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", pb: 1 }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
           <Box

@@ -15,6 +15,7 @@ import {
 import { Layers, Box as BoxIcon, Cpu, AlertCircle, CheckCircle2, Tag, Clock } from "lucide-react";
 import type { App } from "../../types/api";
 import { api } from "../../api/client";
+import { guardDirtyClose } from "../../utils/dialog";
 
 interface RenameAppModalProps {
   app: App | null;
@@ -38,6 +39,7 @@ export const RenameAppModal: React.FC<RenameAppModalProps> = ({ app, existingApp
 
   if (!app) return null;
 
+  const isDirty = newName !== app.name;
   const trimmedNewName = newName.trim();
   const isSameName = trimmedNewName.toLowerCase() === app.name.toLowerCase();
   const nameExists = existingApps.some((a) => a.id !== app.id && a.name.toLowerCase() === trimmedNewName.toLowerCase());
@@ -59,7 +61,7 @@ export const RenameAppModal: React.FC<RenameAppModalProps> = ({ app, existingApp
     setError(null);
 
     try {
-      const updated = await api.renameApp(app.id, trimmedNewName);
+      const updated = await api.renameApp(app.id, trimmedNewName, app.updated_at);
       onAppRenamed(app.name, updated);
       onClose();
     } catch (err: unknown) {
@@ -76,7 +78,8 @@ export const RenameAppModal: React.FC<RenameAppModalProps> = ({ app, existingApp
   return (
     <Dialog
       open={open}
-      onClose={saving ? undefined : onClose}
+      onClose={saving ? undefined : guardDirtyClose(isDirty, onClose)}
+      disableEscapeKeyDown={isDirty || saving}
       maxWidth="xs"
       fullWidth
       PaperProps={{

@@ -224,7 +224,7 @@ func (m *Manager) GetCronTasks() ([]config.CronTask, error) {
 }
 
 // SaveCronTask creates or updates a cron task
-func (m *Manager) SaveCronTask(task config.CronTask) (config.CronTask, error) {
+func (m *Manager) SaveCronTask(task config.CronTask, expectedUpdatedAt ...*time.Time) (config.CronTask, error) {
 	task.Name = strings.TrimSpace(task.Name)
 	if task.Name == "" {
 		return task, fmt.Errorf("cron task name cannot be empty")
@@ -310,6 +310,9 @@ func (m *Manager) SaveCronTask(task config.CronTask) (config.CronTask, error) {
 	found := false
 	for i, existing := range cfg.CronTasks {
 		if existing.ID == task.ID {
+			if err := checkCASTimestamp(existing.UpdatedAt, expectedUpdatedAt...); err != nil {
+				return task, err
+			}
 			task.CreatedAt = existing.CreatedAt
 			cfg.CronTasks[i] = task
 			found = true

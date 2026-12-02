@@ -105,7 +105,7 @@ func (m *Manager) CreateCustomAPI(api config.CustomAPI) (*config.CustomAPI, erro
 }
 
 // UpdateCustomAPI updates an existing custom API
-func (m *Manager) UpdateCustomAPI(id string, api config.CustomAPI) (*config.CustomAPI, error) {
+func (m *Manager) UpdateCustomAPI(id string, api config.CustomAPI, expectedUpdatedAt ...*time.Time) (*config.CustomAPI, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -133,6 +133,7 @@ func (m *Manager) UpdateCustomAPI(id string, api config.CustomAPI) (*config.Cust
 		return nil, fmt.Errorf("invalid template syntax: %w", err)
 	}
 
+	_, _ = m.store.CheckFileModified()
 	cfg := m.store.Get()
 	if cfg == nil {
 		return nil, config.ErrConfigNotFound
@@ -149,6 +150,9 @@ func (m *Manager) UpdateCustomAPI(id string, api config.CustomAPI) (*config.Cust
 
 	if foundIdx == -1 {
 		return nil, fmt.Errorf("custom API %q not found", targetID)
+	}
+	if err := checkCASTimestamp(cfg.CustomAPIs[foundIdx].ModifiedAt, expectedUpdatedAt...); err != nil {
+		return nil, err
 	}
 
 	api.CreatedAt = cfg.CustomAPIs[foundIdx].CreatedAt

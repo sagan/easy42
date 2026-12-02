@@ -894,7 +894,7 @@ func (m *Manager) CreateSSHKeyRule(rule config.SSHKeyRule) (config.SSHKeyRule, e
 
 // UpdateSSHKeyRule updates an existing SSH key rule identified by oldID,
 // allowing its ID to be renamed if rule.ID differs from oldID.
-func (m *Manager) UpdateSSHKeyRule(oldID string, rule config.SSHKeyRule) (config.SSHKeyRule, error) {
+func (m *Manager) UpdateSSHKeyRule(oldID string, rule config.SSHKeyRule, expectedUpdatedAt ...*time.Time) (config.SSHKeyRule, error) {
 	oldID = strings.TrimSpace(oldID)
 	rule.ID = strings.TrimSpace(rule.ID)
 	if rule.ID == "" {
@@ -923,6 +923,9 @@ func (m *Manager) UpdateSSHKeyRule(oldID string, rule config.SSHKeyRule) (config
 	}
 	if targetIdx == -1 {
 		return rule, fmt.Errorf("SSH key rule '%s' not found", oldID)
+	}
+	if err := checkCASTimestamp(cfg.SSHKeyRules[targetIdx].UpdatedAt, expectedUpdatedAt...); err != nil {
+		return rule, err
 	}
 
 	rule.CreatedAt = cfg.SSHKeyRules[targetIdx].CreatedAt

@@ -523,10 +523,11 @@ func (m *Manager) AddNode(node config.Node) error {
 }
 
 // UpdateNode updates an existing node
-func (m *Manager) UpdateNode(name string, updated config.Node) error {
+func (m *Manager) UpdateNode(name string, updated config.Node, expectedUpdatedAt ...*time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	_, _ = m.store.CheckFileModified()
 	cfg := m.store.Get()
 	idx := -1
 	for i, n := range cfg.Nodes {
@@ -540,6 +541,9 @@ func (m *Manager) UpdateNode(name string, updated config.Node) error {
 	}
 
 	oldNode := cfg.Nodes[idx]
+	if err := checkCASTimestamp(oldNode.ModifiedAt, expectedUpdatedAt...); err != nil {
+		return err
+	}
 	if oldNode.IsClient {
 		updated.IsClient = true
 		updated.IsExternal = false
@@ -977,7 +981,7 @@ func (m *Manager) applyNodeRenameLocked(cfg *config.Config, oldName, newName str
 }
 
 // RenameNode renames an existing node across configuration, links, interfaces, and state
-func (m *Manager) RenameNode(oldName, newName string) (*config.Node, error) {
+func (m *Manager) RenameNode(oldName, newName string, expectedUpdatedAt ...*time.Time) (*config.Node, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -991,6 +995,7 @@ func (m *Manager) RenameNode(oldName, newName string) (*config.Node, error) {
 		return nil, errors.New("new node name cannot be empty")
 	}
 
+	_, _ = m.store.CheckFileModified()
 	cfg := m.store.Get()
 	if cfg == nil {
 		return nil, ErrNodeNotFound
@@ -1008,6 +1013,9 @@ func (m *Manager) RenameNode(oldName, newName string) (*config.Node, error) {
 	}
 
 	targetNode := cfg.Nodes[idx]
+	if err := checkCASTimestamp(targetNode.ModifiedAt, expectedUpdatedAt...); err != nil {
+		return nil, err
+	}
 
 	if newName == oldName {
 		cp := targetNode
@@ -2178,9 +2186,22 @@ func (m *Manager) CreateFullMesh(nodeNames []string) ([]*config.Link, error) {
 
 // UpdateLink updates parameters (listen ports, custom MTUs, tags) of an existing WireGuard link
 func (m *Manager) UpdateLink(node1Name, node2Name string, listenPort1, listenPort2 int, tags []string, customMTU ...int) (*config.Link, error) {
+	customMTU1 := 0
+	customMTU2 := 0
+	if len(customMTU) >= 1 && customMTU[0] > 0 {
+		customMTU1 = customMTU[0]
+	}
+	if len(customMTU) >= 2 && customMTU[1] > 0 {
+		customMTU2 = customMTU[1]
+	}
+	return m.UpdateLinkWithCAS(node1Name, node2Name, listenPort1, listenPort2, tags, customMTU1, customMTU2, nil)
+}
+
+func (m *Manager) UpdateLinkWithCAS(node1Name, node2Name string, listenPort1, listenPort2 int, tags []string, customMTU1, customMTU2 int, expectedUpdatedAt *time.Time) (*config.Link, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	_, _ = m.store.CheckFileModified()
 	cfg := m.store.Get()
 	var n1, n2 *config.Node
 	for i := range cfg.Nodes {
@@ -2193,15 +2214,6 @@ func (m *Manager) UpdateLink(node1Name, node2Name string, listenPort1, listenPor
 	}
 	if n1 == nil || n2 == nil {
 		return nil, errors.New("one or both nodes not found")
-	}
-
-	customMTU1 := 0
-	customMTU2 := 0
-	if len(customMTU) >= 1 && customMTU[0] > 0 {
-		customMTU1 = customMTU[0]
-	}
-	if len(customMTU) >= 2 && customMTU[1] > 0 {
-		customMTU2 = customMTU[1]
 	}
 
 	// Lexicographical ordering: from.Name < to.Name
@@ -2223,6 +2235,9 @@ func (m *Manager) UpdateLink(node1Name, node2Name string, listenPort1, listenPor
 	}
 	if linkIdx == -1 {
 		return nil, ErrLinkNotFound
+	}
+	if err := checkCASTimestamp(cfg.Links[linkIdx].ModifiedAt, expectedUpdatedAt); err != nil {
+		return nil, err
 	}
 
 	link := &cfg.Links[linkIdx]
@@ -2303,9 +2318,18 @@ func (m *Manager) UpdateLinkWithOptions(node1Name, node2Name string, customFrom,
 
 // UpdateLinkWithAllOptions updates parameters of an existing link, including assignIPv4, disableBFD, note, and disabled options
 func (m *Manager) UpdateLinkWithAllOptions(node1Name, node2Name string, customFrom, customTo *config.LinkEnd, tags []string, assignIPv4 *bool, disableBFD *bool, note *string, disabled ...*bool) (*config.Link, error) {
+	var dis *bool
+	if len(disabled) > 0 {
+		dis = disabled[0]
+	}
+	return m.UpdateLinkWithAllOptionsCAS(node1Name, node2Name, customFrom, customTo, tags, assignIPv4, disableBFD, note, dis, nil)
+}
+
+func (m *Manager) UpdateLinkWithAllOptionsCAS(node1Name, node2Name string, customFrom, customTo *config.LinkEnd, tags []string, assignIPv4 *bool, disableBFD *bool, note *string, disabled *bool, expectedUpdatedAt *time.Time) (*config.Link, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	_, _ = m.store.CheckFileModified()
 	cfg := m.store.Get()
 	var n1, n2 *config.Node
 	for i := range cfg.Nodes {
@@ -2362,6 +2386,9 @@ func (m *Manager) UpdateLinkWithAllOptions(node1Name, node2Name string, customFr
 	}
 
 	link := &cfg.Links[linkIdx]
+	if err := checkCASTimestamp(link.ModifiedAt, expectedUpdatedAt); err != nil {
+		return nil, err
+	}
 
 	if fromEnd != nil {
 		if fromEnd.Type != "" {
@@ -2606,8 +2633,8 @@ func (m *Manager) UpdateLinkWithAllOptions(node1Name, node2Name string, customFr
 	if disableBFD != nil {
 		link.DisableBFD = *disableBFD
 	}
-	if len(disabled) > 0 && disabled[0] != nil {
-		link.Disabled = *disabled[0]
+	if disabled != nil {
+		link.Disabled = *disabled
 	}
 
 	if note != nil {
@@ -5840,6 +5867,7 @@ func (m *Manager) CreateNetworkPolicy(p config.NetworkPolicy) (*config.NetworkPo
 	p.BirdExportFilter = strings.TrimSpace(p.BirdExportFilter)
 	p.BirdPreSnippet = strings.TrimSpace(p.BirdPreSnippet)
 	p.BirdPostSnippet = strings.TrimSpace(p.BirdPostSnippet)
+	p.UpdatedAt = time.Now().UTC()
 
 	cfg.NetworkPolicies = append(cfg.NetworkPolicies, p)
 	if err := m.store.Save(cfg); err != nil {
@@ -5849,7 +5877,7 @@ func (m *Manager) CreateNetworkPolicy(p config.NetworkPolicy) (*config.NetworkPo
 }
 
 // UpdateNetworkPolicy updates an existing custom network policy
-func (m *Manager) UpdateNetworkPolicy(id string, p config.NetworkPolicy) (*config.NetworkPolicy, error) {
+func (m *Manager) UpdateNetworkPolicy(id string, p config.NetworkPolicy, expectedUpdatedAt ...*time.Time) (*config.NetworkPolicy, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -5866,6 +5894,7 @@ func (m *Manager) UpdateNetworkPolicy(id string, p config.NetworkPolicy) (*confi
 		return nil, errors.New("policy name is required")
 	}
 
+	_, _ = m.store.CheckFileModified()
 	cfg := m.store.Get()
 	idx := -1
 	for i, existing := range cfg.NetworkPolicies {
@@ -5876,6 +5905,9 @@ func (m *Manager) UpdateNetworkPolicy(id string, p config.NetworkPolicy) (*confi
 	}
 	if idx == -1 {
 		return nil, fmt.Errorf("network policy %q not found", id)
+	}
+	if err := checkCASTimestamp(cfg.NetworkPolicies[idx].UpdatedAt, expectedUpdatedAt...); err != nil {
+		return nil, err
 	}
 
 	if err := roa.ValidateROAURL(p.ROA4); err != nil {
@@ -5923,6 +5955,7 @@ func (m *Manager) UpdateNetworkPolicy(id string, p config.NetworkPolicy) (*confi
 	cfg.NetworkPolicies[idx].BirdExportFilter = strings.TrimSpace(p.BirdExportFilter)
 	cfg.NetworkPolicies[idx].BirdPreSnippet = strings.TrimSpace(p.BirdPreSnippet)
 	cfg.NetworkPolicies[idx].BirdPostSnippet = strings.TrimSpace(p.BirdPostSnippet)
+	cfg.NetworkPolicies[idx].UpdatedAt = time.Now().UTC()
 
 	if err := m.store.Save(cfg); err != nil {
 		return nil, err
@@ -6369,7 +6402,7 @@ func (m *Manager) CreateTemplate(t config.ConfigTemplate) (*config.ConfigTemplat
 }
 
 // UpdateTemplate updates an existing custom configuration template
-func (m *Manager) UpdateTemplate(id string, t config.ConfigTemplate) (*config.ConfigTemplate, error) {
+func (m *Manager) UpdateTemplate(id string, t config.ConfigTemplate, expectedUpdatedAt ...*time.Time) (*config.ConfigTemplate, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -6386,6 +6419,7 @@ func (m *Manager) UpdateTemplate(id string, t config.ConfigTemplate) (*config.Co
 		return nil, errors.New("template name is required")
 	}
 
+	_, _ = m.store.CheckFileModified()
 	cfg := m.store.Get()
 	idx := -1
 	for i, existing := range cfg.Templates {
@@ -6396,6 +6430,9 @@ func (m *Manager) UpdateTemplate(id string, t config.ConfigTemplate) (*config.Co
 	}
 	if idx == -1 {
 		return nil, fmt.Errorf("template %q not found", id)
+	}
+	if err := checkCASTimestamp(cfg.Templates[idx].ModifiedAt, expectedUpdatedAt...); err != nil {
+		return nil, err
 	}
 
 	tmplType := cfg.Templates[idx].Type

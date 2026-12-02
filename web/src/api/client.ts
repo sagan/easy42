@@ -141,10 +141,10 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(node),
     }),
-  renameNode: (name: string, newName: string) =>
+  renameNode: (name: string, newName: string, updatedAt?: string) =>
     request<Node>(`/nodes/${encodeURIComponent(name)}/rename`, {
       method: "POST",
-      body: JSON.stringify({ new_name: newName }),
+      body: JSON.stringify({ new_name: newName, ...(updatedAt ? { updated_at: updatedAt } : {}) }),
     }),
   updateNodePosition: (name: string, x: number, y: number) =>
     request<{ success: boolean; name: string; x: number; y: number }>(`/nodes/${encodeURIComponent(name)}/position`, {
@@ -251,6 +251,8 @@ export const api = {
     disabled?: boolean;
     from?: Partial<Link["from"]>;
     to?: Partial<Link["to"]>;
+    updated_at?: string;
+    modified_at?: string;
   }) =>
     request<Link>("/links", {
       method: "POST",
@@ -296,6 +298,8 @@ export const api = {
     disabled?: boolean;
     from?: Partial<Link["from"]>;
     to?: Partial<Link["to"]>;
+    updated_at?: string;
+    modified_at?: string;
   }) =>
     request<Link>("/links", {
       method: "PUT",
@@ -694,10 +698,10 @@ export const api = {
     request<App>(`/apps/${encodeURIComponent(id)}/toggle-published`, {
       method: "POST",
     }),
-  renameApp: (id: string, newName: string) =>
+  renameApp: (id: string, newName: string, updatedAt?: string) =>
     request<App>(`/apps/${encodeURIComponent(id)}/rename`, {
       method: "POST",
-      body: JSON.stringify({ new_name: newName }),
+      body: JSON.stringify({ new_name: newName, ...(updatedAt ? { updated_at: updatedAt } : {}) }),
     }),
   duplicateApp: (id: string) =>
     request<App>(`/apps/${encodeURIComponent(id)}/duplicate`, {

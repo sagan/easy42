@@ -88,6 +88,7 @@ import { ViewNetworkPolicyModal } from "./ViewNetworkPolicyModal";
 import TextFieldWithCopy from "../Common/TextFieldWithCopy";
 import { Easy42Logo } from "../Logo/Easy42Logo";
 import { flushCacheAndServiceWorker } from "../../utils/pwa";
+import { guardDirtyClose } from "../../utils/dialog";
 import { MCPSettingsTab } from "../Settings/MCPSettingsTab";
 import { APISettingsTab } from "../Settings/APISettingsTab";
 import { DNSCustomRecordsSection } from "../Settings/DNSCustomRecordsSection";
@@ -271,6 +272,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
   const [templateDialogError, setTemplateDialogError] = useState<string | null>(null);
   const [templateDialogSaving, setTemplateDialogSaving] = useState(false);
   const [copiedTemplateContent, setCopiedTemplateContent] = useState(false);
+  const [editingTemplateModifiedAt, setEditingTemplateModifiedAt] = useState<string | undefined>(undefined);
+  const [templateInitialSnapshot, setTemplateInitialSnapshot] = useState("");
+
+  const currentTemplateSnapshot = JSON.stringify({
+    templateId,
+    templateName,
+    templateType,
+    templateDesc,
+    templateContent,
+  });
+
+  useEffect(() => {
+    if (templateDialogOpen) {
+      setTemplateInitialSnapshot(currentTemplateSnapshot);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [templateDialogOpen]);
+
+  const isTemplateDirty =
+    templateDialogOpen && templateDialogMode !== "view" && currentTemplateSnapshot !== templateInitialSnapshot;
 
   // Template Delete confirmation state
   const [templateToDelete, setTemplateToDelete] = useState<ConfigTemplate | null>(null);
@@ -466,6 +487,58 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
   const [policyBirdExportFilter, setPolicyBirdExportFilter] = useState<string>("");
   const [policyBirdPreSnippet, setPolicyBirdPreSnippet] = useState<string>("");
   const [policyBirdPostSnippet, setPolicyBirdPostSnippet] = useState<string>("");
+  const [editingPolicyUpdatedAt, setEditingPolicyUpdatedAt] = useState<string | undefined>(undefined);
+  const [policyInitialSnapshot, setPolicyInitialSnapshot] = useState("");
+
+  const currentPolicySnapshot = JSON.stringify({
+    policyId,
+    policyName,
+    policyDesc,
+    policyCost,
+    policyAllowedDst,
+    policyAllowedSrc,
+    policyDisallowedDst,
+    policyDisallowedSrc,
+    policyLocalNetworks,
+    policyRejectInternet,
+    policyFilterForward,
+    policyFilterInput,
+    policyInputAllowIcmp,
+    policyInputAllowIcmp6,
+    policyInputTcpPorts,
+    policyInputUdpPorts,
+    policySnatEnabled,
+    policySnatCondition,
+    policySnatTarget,
+    policyForwardSnat,
+    policyForwardSnatTarget,
+    policyRoa4,
+    policyRoa6,
+    policyRoaStrict,
+    policyDscpIngress,
+    policyDscpEgress,
+    policyFwmark,
+    policyPreference,
+    policyMark,
+    policyRoutingPolicy,
+    policyAddPaths,
+    policyBlockIngressNew,
+    policyIngressNewWhitelist,
+    policyBirdImportFilter,
+    policyBirdExportFilter,
+    policyBirdPreSnippet,
+    policyBirdPostSnippet,
+  });
+
+  useEffect(() => {
+    if (policyDialogOpen) {
+      setPolicyInitialSnapshot(currentPolicySnapshot);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [policyDialogOpen]);
+
+  const isPolicyDirty =
+    policyDialogOpen && policyDialogMode !== "view" && currentPolicySnapshot !== policyInitialSnapshot;
 
   const handleAppendImportExample = (snippet: string) => {
     setPolicyBirdImportFilter((prev) => {
@@ -563,6 +636,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
 
   const handleOpenEditTemplate = (t: ConfigTemplate) => {
     setTemplateDialogMode("edit");
+    setEditingTemplateModifiedAt(t.modified_at);
     setTemplateId(t.id);
     setTemplateName(t.name);
     setTemplateType((t.type as "wg" | "bird" | "nft") || "bird");
@@ -623,6 +697,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
           type: templateType,
           description: templateDesc.trim() || undefined,
           content: templateContent,
+          modified_at: editingTemplateModifiedAt,
         });
         setTemplatesSuccess(`Template "${name}" updated successfully.`);
       }
@@ -1252,6 +1327,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
 
   const handleOpenEditPolicy = (p: NetworkPolicy) => {
     setPolicyDialogMode("edit");
+    setEditingPolicyUpdatedAt(p.updated_at);
     setPolicyId(p.id);
     setPolicyName(p.name);
     setPolicyDesc(p.description || "");
@@ -1381,6 +1457,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
         bird_export_fillter: policyBirdExportFilter.trim() || undefined,
         bird_pre_snippet: policyBirdPreSnippet.trim() || undefined,
         bird_post_snippet: policyBirdPostSnippet.trim() || undefined,
+        ...(policyDialogMode === "edit" ? { updated_at: editingPolicyUpdatedAt } : {}),
       };
 
       if (policyDialogMode === "create") {
@@ -6559,7 +6636,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
         )}
 
         {/* Sub-dialog: Policy Editor & Viewer */}
-        <Dialog open={policyDialogOpen} onClose={() => setPolicyDialogOpen(false)} maxWidth="md" fullWidth>
+        <Dialog
+          open={policyDialogOpen}
+          onClose={guardDirtyClose(isPolicyDirty, () => setPolicyDialogOpen(false))}
+          disableEscapeKeyDown={isPolicyDirty}
+          maxWidth="md"
+          fullWidth
+        >
           <form onSubmit={handleSavePolicy}>
             <DialogTitle
               sx={{
@@ -7438,7 +7521,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
         />
 
         {/* Template Create / Edit / View Dialog */}
-        <Dialog open={templateDialogOpen} onClose={() => setTemplateDialogOpen(false)} maxWidth="md" fullWidth>
+        <Dialog
+          open={templateDialogOpen}
+          onClose={guardDirtyClose(isTemplateDirty, () => setTemplateDialogOpen(false))}
+          disableEscapeKeyDown={isTemplateDirty}
+          maxWidth="md"
+          fullWidth
+        >
           <form onSubmit={handleSaveTemplate}>
             <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", pb: 1 }}>
               <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>

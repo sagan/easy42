@@ -116,13 +116,17 @@ func (s *Server) handleCreateCustomAPI(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleUpdateCustomAPI(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var api config.CustomAPI
-	if err := json.NewDecoder(r.Body).Decode(&api); err != nil {
+	expectedUpdatedAt, err := decodeJSONWithCAS(r, &api)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid API payload")
 		return
 	}
 
-	updated, err := s.mgr.UpdateCustomAPI(id, api)
+	updated, err := s.mgr.UpdateCustomAPI(id, api, expectedUpdatedAt)
 	if err != nil {
+		if writeConflictIfMatch(w, err) {
+			return
+		}
 		if err == crypto.ErrVaultLocked {
 			writeError(w, http.StatusLocked, "Vault is locked. Unlock with password first.")
 			return

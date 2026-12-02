@@ -45,6 +45,7 @@ import TextFieldWithCopy from "../Common/TextFieldWithCopy";
 import { findInitialNodePosition } from "../../utils/nodePlacement";
 import { useMesh } from "../../context/MeshContext";
 import FreeTextField from "../Common/FreeTextField";
+import { guardDirtyClose } from "../../utils/dialog";
 
 const HOOK_TYPES = [
   { value: "bird", label: "BIRD: Global / Post (e.g. protocol direct)" },
@@ -170,9 +171,52 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
   const [customNetworkScript, setCustomNetworkScript] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [initialSnapshot, setInitialSnapshot] = useState("");
+  const justOpenedRef = React.useRef(false);
+
+  const currentFormSnapshot = JSON.stringify({
+    sshHost,
+    name,
+    ip,
+    ip6,
+    iface,
+    asn,
+    nodeTags,
+    isExternal,
+    isClient,
+    clientParent,
+    clientAllowedIPsStr,
+    clientAdvertiseMainIp,
+    caption,
+    description,
+    note,
+    table,
+    externalTable,
+    internetTable,
+    metric,
+    externalIp,
+    externalIp6,
+    staticRoutesStr,
+    kernelRoutes,
+    configHooks,
+    entrypoints,
+    wgTemplate,
+    birdTemplate,
+    nftTemplate,
+    enableFa,
+    updateHosts,
+    extraHosts,
+    routeReflector,
+    enableDynamicBirdConfig,
+    customNetworkScript,
+  });
 
   React.useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      justOpenedRef.current = false;
+      setInitialSnapshot("");
+      return;
+    }
 
     api
       .getTemplates()
@@ -322,7 +366,17 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
       setProbeError(null);
       setSaveError(null);
     }
+    justOpenedRef.current = true;
   }, [open, nodeToEdit, initialClientParent]);
+
+  React.useEffect(() => {
+    if (open && justOpenedRef.current) {
+      justOpenedRef.current = false;
+      setInitialSnapshot(currentFormSnapshot);
+    }
+  });
+
+  const isDirty = open && initialSnapshot !== "" && currentFormSnapshot !== initialSnapshot;
 
   const handleProbe = async () => {
     if (!sshHost.trim()) return;
@@ -756,6 +810,7 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
 
     try {
       if (nodeToEdit) {
+        newNode.modified_at = nodeToEdit.modified_at;
         const saved = await api.updateNode(nodeToEdit.name, newNode);
         onNodeUpdated?.(saved);
       } else {
@@ -776,7 +831,14 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth fullScreen={isMobile}>
+    <Dialog
+      open={open}
+      onClose={saving ? undefined : guardDirtyClose(isDirty, onClose)}
+      disableEscapeKeyDown={isDirty || saving}
+      maxWidth="md"
+      fullWidth
+      fullScreen={isMobile}
+    >
       <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, pb: 1, borderBottom: "1px solid #E2E8F0" }}>
         <Box
           sx={{

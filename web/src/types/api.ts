@@ -130,6 +130,7 @@ export interface NetworkPolicy {
   bird_export_fillter?: string;
   bird_pre_snippet?: string;
   bird_post_snippet?: string;
+  updated_at?: string;
 }
 
 export interface ConfigTemplate {
@@ -580,6 +581,7 @@ export interface LookingGlassTask {
   params: TaskParam[];
   is_builtin?: boolean;
   timeout_sec?: number;
+  updated_at?: string;
 }
 
 export interface TasksResponse {

@@ -28,6 +28,7 @@ import {
 } from "@mui/material";
 import { Clock, Plus, Trash2, Edit2, Play, Activity, RefreshCw } from "lucide-react";
 import { api } from "../../api/client";
+import { guardDirtyClose } from "../../utils/dialog";
 import type { CronTask, Node } from "../../types/api";
 import { matchesTaskSelector } from "../../utils/taskSelector";
 import { NodeSelector } from "../Common/NodeSelector";
@@ -80,6 +81,20 @@ export const CronTasksTab: React.FC<CronTasksTabProps> = ({ nodes, onExecuteNow 
   const [formSelectorError, setFormSelectorError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [initialSnapshot, setInitialSnapshot] = useState("");
+
+  const isDirty =
+    modalOpen &&
+    JSON.stringify({
+      formName,
+      formDesc,
+      formType,
+      formTarget,
+      formCount,
+      formTimeout,
+      formCronExpr,
+      formSelector,
+    }) !== initialSnapshot;
 
   const fetchTasks = async () => {
     setLoading(true);
@@ -120,22 +135,52 @@ export const CronTasksTab: React.FC<CronTasksTabProps> = ({ nodes, onExecuteNow 
     // Default to first agent node or first available node
     const defaultNode =
       availableNodes.find((n) => n.mode === "agent" || Boolean(n.agent_token))?.name || availableNodes[0]?.name;
-    applyFormSelector({ name: defaultNode || "" });
+    const defaultSel = { name: defaultNode || "" };
+    applyFormSelector(defaultSel);
     setFormError(null);
+    setInitialSnapshot(
+      JSON.stringify({
+        formName: "",
+        formDesc: "",
+        formType: "ping",
+        formTarget: "1.1.1.1",
+        formCount: "4",
+        formTimeout: "15",
+        formCronExpr: "*/5 * * * *",
+        formSelector: defaultSel,
+      }),
+    );
     setModalOpen(true);
   };
 
   const openEditModal = (task: CronTask) => {
+    const desc = task.description || "";
+    const target = task.params?.target || "";
+    const count = task.params?.count || (task.task_type === "http" ? "1" : "4");
+    const timeout = task.timeout_sec ? String(task.timeout_sec) : "15";
+    const sel = task.selector || {};
     setEditingTask(task);
     setFormName(task.name);
-    setFormDesc(task.description || "");
+    setFormDesc(desc);
     setFormType(task.task_type);
-    setFormTarget(task.params?.target || "");
-    setFormCount(task.params?.count || (task.task_type === "http" ? "1" : "4"));
-    setFormTimeout(task.timeout_sec ? String(task.timeout_sec) : "15");
+    setFormTarget(target);
+    setFormCount(count);
+    setFormTimeout(timeout);
     setFormCronExpr(task.cron_expr);
-    applyFormSelector(task.selector || {});
+    applyFormSelector(sel);
     setFormError(null);
+    setInitialSnapshot(
+      JSON.stringify({
+        formName: task.name,
+        formDesc: desc,
+        formType: task.task_type,
+        formTarget: target,
+        formCount: count,
+        formTimeout: timeout,
+        formCronExpr: task.cron_expr,
+        formSelector: sel,
+      }),
+    );
     setModalOpen(true);
   };
 
@@ -190,6 +235,7 @@ export const CronTasksTab: React.FC<CronTasksTabProps> = ({ nodes, onExecuteNow 
         },
         timeout_sec: parseInt(formTimeout, 10) || 15,
         enabled: editingTask ? editingTask.enabled : true,
+        ...(editingTask ? { updated_at: editingTask.updated_at } : {}),
       };
 
       if (editingTask?.id) {
@@ -531,7 +577,8 @@ export const CronTasksTab: React.FC<CronTasksTabProps> = ({ nodes, onExecuteNow 
       {/* Create / Edit Dialog */}
       <Dialog
         open={modalOpen}
-        onClose={() => !saving && setModalOpen(false)}
+        onClose={saving ? undefined : guardDirtyClose(isDirty, () => setModalOpen(false))}
+        disableEscapeKeyDown={isDirty || saving}
         maxWidth="md"
         fullWidth
         PaperProps={{ sx: { borderRadius: 1, p: 1 } }}

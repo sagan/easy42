@@ -33,7 +33,7 @@ func (m *Manager) GetLookingGlassTasks() (lookingglass.TasksResponse, error) {
 }
 
 // SaveLookingGlassTask creates or updates a custom Looking Glass task
-func (m *Manager) SaveLookingGlassTask(task config.LookingGlassTask) (config.LookingGlassTask, error) {
+func (m *Manager) SaveLookingGlassTask(task config.LookingGlassTask, expectedUpdatedAt ...*time.Time) (config.LookingGlassTask, error) {
 	if strings.TrimSpace(task.Name) == "" {
 		return task, fmt.Errorf("task name cannot be empty")
 	}
@@ -66,10 +66,14 @@ func (m *Manager) SaveLookingGlassTask(task config.LookingGlassTask) (config.Loo
 		task.TimeoutSec = 15
 	}
 	task.IsBuiltin = false
+	task.UpdatedAt = time.Now().UTC()
 
 	found := false
 	for i, existing := range cfg.LookingGlassTasks {
 		if existing.ID == task.ID {
+			if err := checkCASTimestamp(existing.UpdatedAt, expectedUpdatedAt...); err != nil {
+				return task, err
+			}
 			cfg.LookingGlassTasks[i] = task
 			found = true
 			break

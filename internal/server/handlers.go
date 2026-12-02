@@ -351,12 +351,16 @@ func (s *Server) handleAddNode(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleUpdateNode(w http.ResponseWriter, r *http.Request) {
 	name := chi.URLParam(r, "name")
 	var node config.Node
-	if err := json.NewDecoder(r.Body).Decode(&node); err != nil {
+	expectedUpdatedAt, err := decodeJSONWithCAS(r, &node)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid node payload")
 		return
 	}
 
-	if err := s.mgr.UpdateNode(name, node); err != nil {
+	if err := s.mgr.UpdateNode(name, node, expectedUpdatedAt); err != nil {
+		if writeConflictIfMatch(w, err) {
+			return
+		}
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -380,7 +384,8 @@ type renameNodeRequest struct {
 func (s *Server) handleRenameNode(w http.ResponseWriter, r *http.Request) {
 	name := chi.URLParam(r, "name")
 	var req renameNodeRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	expectedUpdatedAt, err := decodeJSONWithCAS(r, &req)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid rename payload")
 		return
 	}
@@ -394,8 +399,11 @@ func (s *Server) handleRenameNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	node, err := s.mgr.RenameNode(name, newName)
+	node, err := s.mgr.RenameNode(name, newName, expectedUpdatedAt)
 	if err != nil {
+		if writeConflictIfMatch(w, err) {
+			return
+		}
 		if errors.Is(err, engine.ErrNodeNotFound) {
 			writeError(w, http.StatusNotFound, err.Error())
 			return
@@ -941,7 +949,8 @@ type updateLinkRequest struct {
 
 func (s *Server) handleUpdateLink(w http.ResponseWriter, r *http.Request) {
 	var req updateLinkRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	expectedUpdatedAt, err := decodeJSONWithCAS(r, &req)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid link payload")
 		return
 	}
@@ -1170,7 +1179,6 @@ func (s *Server) handleUpdateLink(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var link *config.Link
-	var err error
 	if req.From != nil || req.To != nil {
 		if req.From == nil && (fromPort > 0 || fromMTU > 0) {
 			req.From = &config.LinkEnd{ListenPort: fromPort, MTU: fromMTU}
@@ -1190,14 +1198,17 @@ func (s *Server) handleUpdateLink(w http.ResponseWriter, r *http.Request) {
 		if req.To != nil && req.To.MTU == 0 && toMTU > 0 {
 			req.To.MTU = toMTU
 		}
-		link, err = s.mgr.UpdateLinkWithAllOptions(fromNode, toNode, req.From, req.To, req.Tags, req.AssignIPv4, req.DisableBFD, req.Note, req.Disabled)
+		link, err = s.mgr.UpdateLinkWithAllOptionsCAS(fromNode, toNode, req.From, req.To, req.Tags, req.AssignIPv4, req.DisableBFD, req.Note, req.Disabled, expectedUpdatedAt)
 	} else if req.AssignIPv4 != nil || req.DisableBFD != nil || req.Note != nil || req.Disabled != nil {
-		link, err = s.mgr.UpdateLinkWithAllOptions(fromNode, toNode, nil, nil, req.Tags, req.AssignIPv4, req.DisableBFD, req.Note, req.Disabled)
+		link, err = s.mgr.UpdateLinkWithAllOptionsCAS(fromNode, toNode, nil, nil, req.Tags, req.AssignIPv4, req.DisableBFD, req.Note, req.Disabled, expectedUpdatedAt)
 	} else {
-		link, err = s.mgr.UpdateLink(fromNode, toNode, fromPort, toPort, req.Tags, fromMTU, toMTU)
+		link, err = s.mgr.UpdateLinkWithCAS(fromNode, toNode, fromPort, toPort, req.Tags, fromMTU, toMTU, expectedUpdatedAt)
 	}
 
 	if err != nil {
+		if writeConflictIfMatch(w, err) {
+			return
+		}
 		if err == crypto.ErrVaultLocked {
 			writeError(w, http.StatusLocked, "Vault is locked. Unlock with password first.")
 			return
@@ -1342,13 +1353,17 @@ func (s *Server) handleCreateNetworkPolicy(w http.ResponseWriter, r *http.Reques
 func (s *Server) handleUpdateNetworkPolicy(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var p config.NetworkPolicy
-	if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+	expectedUpdatedAt, err := decodeJSONWithCAS(r, &p)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid network policy payload")
 		return
 	}
 
-	updated, err := s.mgr.UpdateNetworkPolicy(id, p)
+	updated, err := s.mgr.UpdateNetworkPolicy(id, p, expectedUpdatedAt)
 	if err != nil {
+		if writeConflictIfMatch(w, err) {
+			return
+		}
 		if err == crypto.ErrVaultLocked {
 			writeError(w, http.StatusLocked, "Vault is locked. Unlock with password first.")
 			return
@@ -1424,13 +1439,17 @@ func (s *Server) handleCreateTemplate(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleUpdateTemplate(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var t config.ConfigTemplate
-	if err := json.NewDecoder(r.Body).Decode(&t); err != nil {
+	expectedUpdatedAt, err := decodeJSONWithCAS(r, &t)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid template payload")
 		return
 	}
 
-	updated, err := s.mgr.UpdateTemplate(id, t)
+	updated, err := s.mgr.UpdateTemplate(id, t, expectedUpdatedAt)
 	if err != nil {
+		if writeConflictIfMatch(w, err) {
+			return
+		}
 		if err == crypto.ErrVaultLocked {
 			writeError(w, http.StatusLocked, "Vault is locked. Unlock with password first.")
 			return

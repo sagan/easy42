@@ -18,6 +18,7 @@ import {
 import { Edit2, Plus, Trash2, X } from "lucide-react";
 import type { DNSCustomRecordRule, DNSCustomRecordType, Node } from "../../types/api";
 import { ALL_NODES_SELECTOR, isAllNodesSelector, NodeSelector, resolveSelector } from "../Common/NodeSelector";
+import { guardDirtyClose } from "../../utils/dialog";
 
 interface DNSCustomRecordsSectionProps {
   rules: DNSCustomRecordRule[];
@@ -64,6 +65,11 @@ export const DNSCustomRecordsSection: React.FC<DNSCustomRecordsSectionProps> = (
   const [formTTL, setFormTTL] = useState("Auto");
   const [formProxied, setFormProxied] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [initialSnapshot, setInitialSnapshot] = useState("");
+
+  const isDirty =
+    dialogOpen &&
+    JSON.stringify({ formSelector, formName, formType, formValue, formTTL, formProxied }) !== initialSnapshot;
 
   const openAddDialog = () => {
     setEditingIndex(null);
@@ -75,21 +81,46 @@ export const DNSCustomRecordsSection: React.FC<DNSCustomRecordsSectionProps> = (
     setFormTTL("Auto");
     setFormProxied(false);
     setFormError(null);
+    setInitialSnapshot(
+      JSON.stringify({
+        formSelector: ALL_NODES_SELECTOR,
+        formName: "",
+        formType: "A",
+        formValue: "",
+        formTTL: "Auto",
+        formProxied: false,
+      }),
+    );
     setDialogOpen(true);
   };
 
   const openEditDialog = (index: number) => {
     const rule = rules[index];
     const rType = (rule.type as DNSCustomRecordType) || "A";
+    const sel = rule.target_nodes && Object.keys(rule.target_nodes).length > 0 ? rule.target_nodes : {};
+    const nm = rule.name || "";
+    const val = rule.value || "";
+    const ttl = rule.ttl && rule.ttl.trim() !== "" ? rule.ttl : "Auto";
+    const prox = PROXYABLE_TYPES.has(rType) && Boolean(rule.proxied);
     setEditingIndex(index);
-    setFormSelector(rule.target_nodes && Object.keys(rule.target_nodes).length > 0 ? rule.target_nodes : {});
+    setFormSelector(sel);
     setFormSelectorError(null);
-    setFormName(rule.name || "");
+    setFormName(nm);
     setFormType(rType);
-    setFormValue(rule.value || "");
-    setFormTTL(rule.ttl && rule.ttl.trim() !== "" ? rule.ttl : "Auto");
-    setFormProxied(PROXYABLE_TYPES.has(rType) && Boolean(rule.proxied));
+    setFormValue(val);
+    setFormTTL(ttl);
+    setFormProxied(prox);
     setFormError(null);
+    setInitialSnapshot(
+      JSON.stringify({
+        formSelector: sel,
+        formName: nm,
+        formType: rType,
+        formValue: val,
+        formTTL: ttl,
+        formProxied: prox,
+      }),
+    );
     setDialogOpen(true);
   };
 
@@ -337,7 +368,8 @@ export const DNSCustomRecordsSection: React.FC<DNSCustomRecordsSectionProps> = (
       {/* Add / Edit Custom DNS Rule Dialog */}
       <Dialog
         open={dialogOpen}
-        onClose={() => setDialogOpen(false)}
+        onClose={guardDirtyClose(isDirty, () => setDialogOpen(false))}
+        disableEscapeKeyDown={isDirty}
         maxWidth="md"
         fullWidth
         PaperProps={{ sx: { borderRadius: 2 } }}
