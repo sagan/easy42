@@ -180,8 +180,10 @@ func (m *Manager) handleAgentTelemetryInterfaces(nodeName string, t *agentpb.Tel
 		}
 
 		peers := wgMap[ifaceName]
-		isStarted := operUp[ifaceName]
-		if !isStarted && len(peers) > 0 {
+		isStarted := false
+		if operVal, hasOper := operUp[ifaceName]; hasOper {
+			isStarted = operVal
+		} else if len(peers) > 0 {
 			isStarted = true
 		}
 

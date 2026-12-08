@@ -3755,7 +3755,7 @@ func (m *Manager) planSync(scope string, allowArtifactFetch bool, nodeNames ...s
 
 					if stNode, ok := currentState.Nodes[fromNode.Name]; ok {
 						if stIface, ok := stNode.Interfaces[link.From.Interface]; ok {
-							if stIface.ConfigHash == desiredHash {
+							if stIface.ConfigHash == desiredHash && stIface.Status != "down" {
 								needsApply = false
 								status = "synced"
 								diffStatus = "synced"
@@ -3805,7 +3805,7 @@ func (m *Manager) planSync(scope string, allowArtifactFetch bool, nodeNames ...s
 
 					if stNode, ok := currentState.Nodes[toNode.Name]; ok {
 						if stIface, ok := stNode.Interfaces[link.To.Interface]; ok {
-							if stIface.ConfigHash == desiredHash {
+							if stIface.ConfigHash == desiredHash && stIface.Status != "down" {
 								needsApply = false
 								status = "synced"
 								diffStatus = "synced"
@@ -4901,6 +4901,20 @@ func (m *Manager) ExecuteSyncNodesWithScope(isForce bool, scope string, nodeName
 					continue
 				}
 			}
+		} else {
+			// Config file on disk already matches, but ensure live MTU matches desired MTU
+			desiredMTU := compiler.ExtractWgMTU(act.FileContent)
+			if desiredMTU > 0 {
+				if liveMTU, err := ssh.GetInterfaceMTU(sshClient, act.Interface); err == nil && liveMTU > 0 && liveMTU != desiredMTU {
+					if err := ssh.SetInterfaceMTU(sshClient, act.Interface, desiredMTU); err != nil {
+						res.Success = false
+						res.Error = fmt.Sprintf("Failed to update MTU for WireGuard interface %s: %v", act.Interface, err)
+						res.Duration = float64(time.Since(start).Milliseconds())
+						results = append(results, res)
+						continue
+					}
+				}
+			}
 		}
 
 		res.Success = true
@@ -5068,8 +5082,10 @@ func (m *Manager) collectStateFromAgent(targetNode config.Node, meta map[string]
 			hash = ex.ConfigHash
 		}
 
-		isStarted := operUp[ifaceName]
-		if !isStarted {
+		isStarted := false
+		if operVal, hasOper := operUp[ifaceName]; hasOper {
+			isStarted = operVal
+		} else {
 			_, inWg := wgMap[ifaceName]
 			isStarted = inWg
 		}

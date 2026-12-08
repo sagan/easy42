@@ -181,6 +181,19 @@ func RestartWireGuard(client *ssh.Client, iface string) error {
 	return err
 }
 
+// ParseIPLinkMTU extracts the MTU integer from `ip link show` output, returning 0 if not found.
+func ParseIPLinkMTU(ipLinkOutput string) int {
+	fields := strings.Fields(ipLinkOutput)
+	for i := 0; i+1 < len(fields); i++ {
+		if fields[i] == "mtu" {
+			if mtu, err := strconv.Atoi(fields[i+1]); err == nil && mtu > 0 {
+				return mtu
+			}
+		}
+	}
+	return 0
+}
+
 // GetInterfaceMTU returns the MTU of a network interface from /sys/class/net/<iface>/mtu
 func GetInterfaceMTU(client *ssh.Client, iface string) (int, error) {
 	if !config.IsValidInterfaceName(iface) {
@@ -195,6 +208,18 @@ func GetInterfaceMTU(client *ssh.Client, iface string) (int, error) {
 		return 0, err
 	}
 	return mtu, nil
+}
+
+// SetInterfaceMTU updates the live MTU of a network interface using `ip link set dev <iface> mtu <mtu>`.
+func SetInterfaceMTU(client *ssh.Client, iface string, mtu int) error {
+	if !config.IsValidInterfaceName(iface) {
+		return fmt.Errorf("invalid interface name: %q", iface)
+	}
+	if mtu <= 0 {
+		return fmt.Errorf("invalid MTU: %d", mtu)
+	}
+	_, err := RunCommand(client, fmt.Sprintf("ip link set dev %s mtu %d", iface, mtu))
+	return err
 }
 
 // IsInterfaceStarted checks if a network interface is in started state (exists, is up, and recognized by wireguard)
@@ -310,9 +335,9 @@ func SyncWireGuard(client *ssh.Client, iface string, confPath string) error {
 	if !config.IsValidInterfaceName(iface) {
 		return fmt.Errorf("invalid interface name: %q", iface)
 	}
-	// If interface is not up yet, bring it up
-	if !InterfaceExists(client, iface) {
-		return UpWireGuard(client, iface)
+	// If interface is not started (missing or in a broken/down state), tear down any stale device and bring it up
+	if !IsInterfaceStarted(client, iface) {
+		return StartWireGuardInterface(client, iface)
 	}
 
 	if confPath == "" || strings.ContainsAny(confPath, "\r\n\x00'\"`$;|&<>") {
@@ -324,8 +349,7 @@ func SyncWireGuard(client *ssh.Client, iface string, confPath string) error {
 	_, err := RunCommand(client, cmd)
 	if err != nil {
 		// Fallback to restart
-		_ = DownWireGuard(client, iface)
-		return UpWireGuard(client, iface)
+		return RestartWireGuard(client, iface)
 	}
 	return nil
 }

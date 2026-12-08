@@ -8,7 +8,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::RwLock;
 use std::time::{Duration, Instant};
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::collector::proto;
 use crate::config::AgentConfig;
@@ -77,6 +77,103 @@ fn is_allowed_config_path(path: &Path) -> bool {
 
 fn is_valid_iface_name(iface: &str) -> bool {
     crate::validation::is_valid_iface_name(iface)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WgInterfaceState {
+    Missing,
+    Broken,
+    Started,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct WgInterfaceInfo {
+    state: WgInterfaceState,
+    mtu: Option<u32>,
+}
+
+fn is_ip_link_up(ip_link_stdout: &str) -> bool {
+    (ip_link_stdout.contains("state UP")
+        || ip_link_stdout.contains("state UNKNOWN")
+        || ip_link_stdout.contains(",UP"))
+        && !ip_link_stdout.contains("state DOWN")
+}
+
+fn parse_ip_link_mtu(ip_link_stdout: &str) -> Option<u32> {
+    let mut tokens = ip_link_stdout.split_whitespace();
+    while let Some(tok) = tokens.next() {
+        if tok == "mtu" {
+            if let Some(val) = tokens.next() {
+                if let Ok(mtu) = val.parse::<u32>() {
+                    if mtu > 0 {
+                        return Some(mtu);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn extract_wg_conf_mtu(conf_content: &str) -> Option<u32> {
+    let mut in_interface = false;
+    for line in conf_content.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with(';') {
+            continue;
+        }
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            let section = trimmed[1..trimmed.len() - 1].trim();
+            in_interface = section.eq_ignore_ascii_case("interface");
+            continue;
+        }
+        if !in_interface {
+            continue;
+        }
+        if let Some((k, v)) = trimmed.split_once('=') {
+            if k.trim().eq_ignore_ascii_case("mtu") {
+                if let Ok(mtu) = v.trim().parse::<u32>() {
+                    if mtu > 0 {
+                        return Some(mtu);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+async fn check_wg_interface_state(iface: &str) -> WgInterfaceInfo {
+    let link_res = run_cmd("ip", &["link", "show", iface]).await;
+    if !link_res.0 {
+        return WgInterfaceInfo {
+            state: WgInterfaceState::Missing,
+            mtu: None,
+        };
+    }
+    let mtu = parse_ip_link_mtu(&link_res.2);
+    if !is_ip_link_up(&link_res.2) {
+        return WgInterfaceInfo {
+            state: WgInterfaceState::Broken,
+            mtu,
+        };
+    }
+    let wg_res = run_cmd("wg", &["show", iface]).await;
+    if !wg_res.0 {
+        return WgInterfaceInfo {
+            state: WgInterfaceState::Broken,
+            mtu,
+        };
+    }
+    WgInterfaceInfo {
+        state: WgInterfaceState::Started,
+        mtu,
+    }
+}
+
+async fn teardown_wg_interface(iface: &str) {
+    let _ = run_cmd("wg-quick", &["down", iface]).await;
+    let _ = run_cmd("ip", &["link", "del", "dev", iface]).await;
 }
 
 pub const DYNAMIC_BIRD_CONFIG_PATH: &str = "/etc/bird_easy42_dynamic.conf";
@@ -473,16 +570,19 @@ impl CommandExecutor {
 
         match action {
             proto::manage_interface::Action::Up => {
-                let res = run_cmd("wg-quick", &["up", &iface]).await;
-                if res.0 {
-                    res
-                } else {
-                    let check = run_cmd("ip", &["link", "show", &iface]).await;
-                    if check.0 {
-                        (true, 0, res.2, res.3)
-                    } else {
-                        res
+                match check_wg_interface_state(&iface).await.state {
+                    WgInterfaceState::Started => {
+                        (true, 0, format!("interface {} is already up", iface), String::new())
                     }
+                    WgInterfaceState::Broken => {
+                        warn!(
+                            "WireGuard interface {} exists in broken/down state; tearing down before bringing up",
+                            iface
+                        );
+                        teardown_wg_interface(&iface).await;
+                        run_cmd("wg-quick", &["up", &iface]).await
+                    }
+                    WgInterfaceState::Missing => run_cmd("wg-quick", &["up", &iface]).await,
                 }
             }
             proto::manage_interface::Action::Down => {
@@ -499,8 +599,7 @@ impl CommandExecutor {
                 }
             }
             proto::manage_interface::Action::Restart => {
-                let _ = run_cmd("wg-quick", &["down", &iface]).await;
-                let _ = run_cmd("ip", &["link", "del", "dev", &iface]).await;
+                teardown_wg_interface(&iface).await;
                 run_cmd("wg-quick", &["up", &iface]).await
             }
             proto::manage_interface::Action::SyncWg => {
@@ -518,52 +617,84 @@ impl CommandExecutor {
                         format!("config path '{}' not allowed for interface '{}'", conf_file, iface),
                     );
                 }
-                let check_up = tokio::process::Command::new("ip").args(["link", "show", &iface]).output().await;
-                let is_up = check_up.map(|o| o.status.success()).unwrap_or(false);
-                if is_up {
-                    let strip_out = tokio::process::Command::new("wg-quick")
-                        .args(["strip", &conf_file])
-                        .output()
-                        .await;
-                    let synced = match strip_out {
-                        Ok(out) if out.status.success() => {
-                            let mut child = match tokio::process::Command::new("wg")
-                                .args(["syncconf", &iface, "/dev/stdin"])
-                                .stdin(std::process::Stdio::piped())
-                                .stdout(std::process::Stdio::piped())
-                                .stderr(std::process::Stdio::piped())
-                                .spawn()
-                            {
-                                Ok(c) => c,
-                                Err(_) => {
-                                    let _ = run_cmd("wg-quick", &["down", &iface]).await;
-                                    return run_cmd("wg-quick", &["up", &iface]).await;
+                let info = check_wg_interface_state(&iface).await;
+                match info.state {
+                    WgInterfaceState::Started => {
+                        let strip_out = tokio::process::Command::new("wg-quick")
+                            .args(["strip", &conf_file])
+                            .output()
+                            .await;
+                        let synced = match strip_out {
+                            Ok(out) if out.status.success() => {
+                                let mut child = match tokio::process::Command::new("wg")
+                                    .args(["syncconf", &iface, "/dev/stdin"])
+                                    .stdin(std::process::Stdio::piped())
+                                    .stdout(std::process::Stdio::piped())
+                                    .stderr(std::process::Stdio::piped())
+                                    .spawn()
+                                {
+                                    Ok(c) => c,
+                                    Err(_) => {
+                                        teardown_wg_interface(&iface).await;
+                                        return run_cmd("wg-quick", &["up", &iface]).await;
+                                    }
+                                };
+                                if let Some(mut stdin) = child.stdin.take() {
+                                    use tokio::io::AsyncWriteExt;
+                                    let _ = stdin.write_all(&out.stdout).await;
                                 }
-                            };
-                            if let Some(mut stdin) = child.stdin.take() {
-                                use tokio::io::AsyncWriteExt;
-                                let _ = stdin.write_all(&out.stdout).await;
+                                match child.wait_with_output().await {
+                                    Ok(res) if res.status.success() => Some((
+                                        true,
+                                        0,
+                                        String::from_utf8_lossy(&res.stdout).to_string(),
+                                        String::from_utf8_lossy(&res.stderr).to_string(),
+                                    )),
+                                    _ => None,
+                                }
                             }
-                            match child.wait_with_output().await {
-                                Ok(res) if res.status.success() => Some((
-                                    true,
-                                    0,
-                                    String::from_utf8_lossy(&res.stdout).to_string(),
-                                    String::from_utf8_lossy(&res.stderr).to_string(),
-                                )),
-                                _ => None,
+                            _ => None,
+                        };
+                        if let Some(res) = synced {
+                            if let Ok(conf_content) = fs::read_to_string(&conf_file) {
+                                if let Some(target_mtu) = extract_wg_conf_mtu(&conf_content) {
+                                    if info.mtu != Some(target_mtu) {
+                                        info!(
+                                            "Updating MTU of WireGuard interface {} from {:?} to {}",
+                                            iface, info.mtu, target_mtu
+                                        );
+                                        let mtu_str = target_mtu.to_string();
+                                        let mtu_res = run_cmd(
+                                            "ip",
+                                            &["link", "set", "dev", &iface, "mtu", &mtu_str],
+                                        )
+                                        .await;
+                                        if !mtu_res.0 {
+                                            warn!(
+                                                "Failed to set MTU on {} via ip link ({}); falling back to restart",
+                                                iface, mtu_res.3
+                                            );
+                                            teardown_wg_interface(&iface).await;
+                                            return run_cmd("wg-quick", &["up", &iface]).await;
+                                        }
+                                    }
+                                }
                             }
+                            res
+                        } else {
+                            teardown_wg_interface(&iface).await;
+                            run_cmd("wg-quick", &["up", &iface]).await
                         }
-                        _ => None,
-                    };
-                    if let Some(res) = synced {
-                        res
-                    } else {
-                        let _ = run_cmd("wg-quick", &["down", &iface]).await;
+                    }
+                    WgInterfaceState::Broken => {
+                        warn!(
+                            "WireGuard interface {} exists in broken/down state; tearing down before bringing up",
+                            iface
+                        );
+                        teardown_wg_interface(&iface).await;
                         run_cmd("wg-quick", &["up", &iface]).await
                     }
-                } else {
-                    run_cmd("wg-quick", &["up", &iface]).await
+                    WgInterfaceState::Missing => run_cmd("wg-quick", &["up", &iface]).await,
                 }
             }
             proto::manage_interface::Action::Delete => {
@@ -2143,6 +2274,34 @@ mod tests {
 
         std::env::remove_var("EASY42_SSH_DIR");
         let _ = fs::remove_dir_all(&ssh_dir);
+    }
+
+    #[test]
+    fn test_is_ip_link_up_detects_broken_down_interface() {
+        let healthy_unknown = "5: wg42-bingxinnld: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN group default qlen 1000\n    link/none";
+        assert!(is_ip_link_up(healthy_unknown));
+
+        let healthy_up = "5: wg42node1: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UP group default qlen 1000";
+        assert!(is_ip_link_up(healthy_up));
+
+        let broken_down = "1168: wg42ggyix: <POINTOPOINT,NOARP> mtu 1420 qdisc noop state DOWN group default qlen 1000\n    link/none";
+        assert!(!is_ip_link_up(broken_down));
+
+        let admin_up_state_down = "1168: wg42ggyix: <POINTOPOINT,NOARP,UP> mtu 1420 qdisc noop state DOWN group default qlen 1000";
+        assert!(!is_ip_link_up(admin_up_state_down));
+    }
+
+    #[test]
+    fn test_parse_ip_link_mtu_and_extract_wg_conf_mtu() {
+        let link_out = "16: wg42gce: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1380 qdisc noqueue state UNKNOWN group default qlen 1000\n    link/none";
+        assert_eq!(parse_ip_link_mtu(link_out), Some(1380));
+        assert_eq!(parse_ip_link_mtu("link without mtu"), None);
+
+        let conf = "[Interface]\nAddress = fe80::1/64\nMTU = 1360\nPrivateKey = AAA=\n\n[Peer]\nPublicKey = BBB=\n";
+        assert_eq!(extract_wg_conf_mtu(conf), Some(1360));
+
+        let conf_no_mtu = "[Interface]\nAddress = fe80::1/64\n";
+        assert_eq!(extract_wg_conf_mtu(conf_no_mtu), None);
     }
 }
 

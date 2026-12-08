@@ -65,3 +65,13 @@ interface: wg42paris
 		})
 	}
 }
+
+func TestParseIPLinkMTU(t *testing.T) {
+	out := "16: wg42gce: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1380 qdisc noqueue state UNKNOWN group default qlen 1000\n    link/none"
+	if got := ParseIPLinkMTU(out); got != 1380 {
+		t.Fatalf("expected MTU 1380, got %d", got)
+	}
+	if got := ParseIPLinkMTU("no mtu here"); got != 0 {
+		t.Fatalf("expected MTU 0, got %d", got)
+	}
+}

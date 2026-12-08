@@ -3719,3 +3719,152 @@ func TestLinkDisabled(t *testing.T) {
 		t.Fatalf("Expected ActionSyncConfig for re-enabled link interface %s", link.From.Interface)
 	}
 }
+
+func TestTelemetryDownInterfaceNotMaskedByWgPeers(t *testing.T) {
+	tempDir := t.TempDir()
+	store := config.NewStore(tempDir)
+	pass, err := store.Initialize()
+	if err != nil {
+		t.Fatalf("Failed to init store: %v", err)
+	}
+
+	mgr := NewManager(store)
+	if err := mgr.Unlock(pass); err != nil {
+		t.Fatalf("Failed to unlock manager: %v", err)
+	}
+
+	nodeA := config.Node{Name: "node-a", Host: "10.0.0.1", IP: "172.20.1.1", Mode: "agent"}
+	nodeB := config.Node{Name: "node-b", Host: "10.0.0.2", IP: "172.20.1.2", Mode: "agent"}
+	if err := mgr.AddNode(nodeA); err != nil {
+		t.Fatalf("AddNode A failed: %v", err)
+	}
+	if err := mgr.AddNode(nodeB); err != nil {
+		t.Fatalf("AddNode B failed: %v", err)
+	}
+
+	link, err := mgr.AddLink("node-a", "node-b", 0, 0, nil)
+	if err != nil {
+		t.Fatalf("AddLink failed: %v", err)
+	}
+	ifaceName := link.From.Interface
+
+	// Simulate broken WireGuard interface: operstate is DOWN (IsUp: false)
+	// even though `wg show` still lists the peer.
+	mgr.AgentHub().UpdateTelemetry("node-a", &agentpb.TelemetryReport{
+		Interfaces: []*agentpb.InterfaceMetrics{
+			{Name: ifaceName, IsUp: false},
+		},
+		WgPeers: []*agentpb.WgPeerMetrics{
+			{
+				InterfaceName: ifaceName,
+				PublicKey:     link.To.PublicKey,
+				Endpoint:      "10.0.0.2:51820",
+			},
+		},
+	})
+
+	time.Sleep(50 * time.Millisecond)
+
+	st := mgr.StateStore().Get()
+	iface, ok := st.Nodes["node-a"].Interfaces[ifaceName]
+	if !ok {
+		t.Fatalf("interface %s not found in stateStore", ifaceName)
+	}
+	if iface.Status != "down" {
+		t.Errorf("expected status down when IsUp is false, got %s", iface.Status)
+	}
+	if iface.WorkingState != config.WorkingStateNotWorking {
+		t.Errorf("expected working state %s, got %s", config.WorkingStateNotWorking, iface.WorkingState)
+	}
+}
+
+func TestPlanSyncMarksDownInterfaceAsNeedsApply(t *testing.T) {
+	tempDir := t.TempDir()
+	store := config.NewStore(tempDir)
+	pass, err := store.Initialize()
+	if err != nil {
+		t.Fatalf("Failed to init store: %v", err)
+	}
+
+	mgr := NewManager(store)
+	if err := mgr.Unlock(pass); err != nil {
+		t.Fatalf("Failed to unlock manager: %v", err)
+	}
+
+	nodeA := config.Node{Name: "node-a", Host: "10.0.0.1", IP: "172.20.1.1"}
+	nodeB := config.Node{Name: "node-b", Host: "10.0.0.2", IP: "172.20.1.2"}
+	if err := mgr.AddNode(nodeA); err != nil {
+		t.Fatalf("AddNode A failed: %v", err)
+	}
+	if err := mgr.AddNode(nodeB); err != nil {
+		t.Fatalf("AddNode B failed: %v", err)
+	}
+
+	link, err := mgr.AddLink("node-a", "node-b", 0, 0, nil)
+	if err != nil {
+		t.Fatalf("AddLink failed: %v", err)
+	}
+
+	// First PlanSync to get the desired config hash for node-a's interface
+	actions, err := mgr.PlanSync("node-a")
+	if err != nil {
+		t.Fatalf("PlanSync failed: %v", err)
+	}
+	var desiredConf string
+	for _, act := range actions {
+		if act.Type == config.ActionSyncConfig && act.NodeName == "node-a" && act.Interface == link.From.Interface {
+			desiredConf = act.FileContent
+			break
+		}
+	}
+	if desiredConf == "" {
+		t.Fatalf("expected ActionSyncConfig for %s", link.From.Interface)
+	}
+	desiredHash := config.HashConfig(compiler.NormalizeConfig(desiredConf))
+
+	// Case 1: ConfigHash matches and Status is "down" -> must need apply
+	_ = mgr.StateStore().UpdateInterface("node-a", nodeA.Host, config.StateInterface{
+		Name:       link.From.Interface,
+		TargetFile: "/etc/wireguard/" + link.From.Interface + ".conf",
+		ConfigHash: desiredHash,
+		Status:     "down",
+	})
+
+	actionsDown, err := mgr.PlanSync("node-a")
+	if err != nil {
+		t.Fatalf("PlanSync (down) failed: %v", err)
+	}
+	var downAct *config.SyncAction
+	for i := range actionsDown {
+		if actionsDown[i].Type == config.ActionSyncConfig && actionsDown[i].NodeName == "node-a" && actionsDown[i].Interface == link.From.Interface {
+			downAct = &actionsDown[i]
+			break
+		}
+	}
+	if downAct == nil || !downAct.NeedsApply {
+		t.Fatalf("expected NeedsApply=true for down interface %s, got %+v", link.From.Interface, downAct)
+	}
+
+	// Case 2: ConfigHash matches and Status is "active" -> must be synced
+	_ = mgr.StateStore().UpdateInterface("node-a", nodeA.Host, config.StateInterface{
+		Name:       link.From.Interface,
+		TargetFile: "/etc/wireguard/" + link.From.Interface + ".conf",
+		ConfigHash: desiredHash,
+		Status:     "active",
+	})
+
+	actionsActive, err := mgr.PlanSync("node-a")
+	if err != nil {
+		t.Fatalf("PlanSync (active) failed: %v", err)
+	}
+	for _, act := range actionsActive {
+		if act.Type == config.ActionSyncConfig && act.NodeName == "node-a" && act.Interface == link.From.Interface {
+			if act.NeedsApply {
+				t.Fatalf("expected NeedsApply=false for active synced interface %s", link.From.Interface)
+			}
+			if act.DiffStatus != "synced" {
+				t.Fatalf("expected DiffStatus=synced, got %s", act.DiffStatus)
+			}
+		}
+	}
+}
