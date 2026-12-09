@@ -99,11 +99,53 @@ export const theme = createTheme({
     },
     MuiDialog: {
       styleOverrides: {
-        paper: {
+        paper: ({ theme }) => ({
           backgroundColor: "#FFFFFF",
           borderRadius: 16,
           border: "1px solid #E2E8F0",
           boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)",
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
+          "& > form": {
+            display: "flex",
+            flexDirection: "column",
+            flex: 1,
+            minHeight: 0,
+            overflow: "hidden",
+          },
+          [theme.breakpoints.down("sm")]: {
+            margin: "0 !important",
+            width: "100% !important",
+            maxWidth: "100% !important",
+            height: "100% !important",
+            maxHeight: "100% !important",
+            borderRadius: "0 !important",
+            border: "none !important",
+          },
+        }),
+      },
+    },
+    MuiDialogTitle: {
+      styleOverrides: {
+        root: {
+          flexShrink: 0,
+        },
+      },
+    },
+    MuiDialogContent: {
+      styleOverrides: {
+        root: {
+          flex: "1 1 auto",
+          overflowY: "auto",
+          minHeight: 0,
+        },
+      },
+    },
+    MuiDialogActions: {
+      styleOverrides: {
+        root: {
+          flexShrink: 0,
         },
       },
     },

@@ -89,6 +89,7 @@ import TextFieldWithCopy from "../Common/TextFieldWithCopy";
 import { Easy42Logo } from "../Logo/Easy42Logo";
 import { flushCacheAndServiceWorker } from "../../utils/pwa";
 import { guardDirtyClose } from "../../utils/dialog";
+import DirtyChip from "../Common/DirtyChip";
 import { MCPSettingsTab } from "../Settings/MCPSettingsTab";
 import { APISettingsTab } from "../Settings/APISettingsTab";
 import { DNSCustomRecordsSection } from "../Settings/DNSCustomRecordsSection";
@@ -6663,9 +6664,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                       : "Create Network Policy"}
                 </Typography>
               </Box>
-              <IconButton size="small" onClick={() => setPolicyDialogOpen(false)} sx={{ color: "#94A3B8" }}>
-                <X size={18} />
-              </IconButton>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                <DirtyChip isDirty={isPolicyDirty} />
+                <IconButton size="small" onClick={() => setPolicyDialogOpen(false)} sx={{ color: "#94A3B8" }}>
+                  <X size={18} />
+                </IconButton>
+              </Box>
             </DialogTitle>
 
             <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 1, py: 1, px: 3 }}>
@@ -7540,9 +7544,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                       : `Edit Template: ${templateName}`}
                 </Typography>
               </Box>
-              <IconButton size="small" onClick={() => setTemplateDialogOpen(false)}>
-                <X size={18} />
-              </IconButton>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                <DirtyChip isDirty={isTemplateDirty} />
+                <IconButton size="small" onClick={() => setTemplateDialogOpen(false)}>
+                  <X size={18} />
+                </IconButton>
+              </Box>
             </DialogTitle>
 
             <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 1, py: 1 }}>

@@ -21,6 +21,7 @@ import {
 import { X, Plus, Trash2, Settings2 } from "lucide-react";
 import { LookingGlassTask, TaskParam, ParameterType } from "../../types/api";
 import { guardDirtyClose } from "../../utils/dialog";
+import DirtyChip from "../Common/DirtyChip";
 
 interface CustomTaskEditorModalProps {
   open: boolean;
@@ -191,9 +192,12 @@ export const CustomTaskEditorModal: React.FC<CustomTaskEditorModalProps> = ({ op
             </Typography>
           </Box>
         </Box>
-        <IconButton size="small" onClick={onClose}>
-          <X size={18} />
-        </IconButton>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <DirtyChip isDirty={isDirty} />
+          <IconButton size="small" onClick={onClose}>
+            <X size={18} />
+          </IconButton>
+        </Box>
       </DialogTitle>
 
       <Divider />

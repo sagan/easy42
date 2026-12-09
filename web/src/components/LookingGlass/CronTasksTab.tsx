@@ -29,6 +29,7 @@ import {
 import { Clock, Plus, Trash2, Edit2, Play, Activity, RefreshCw } from "lucide-react";
 import { api } from "../../api/client";
 import { guardDirtyClose } from "../../utils/dialog";
+import DirtyChip from "../Common/DirtyChip";
 import type { CronTask, Node } from "../../types/api";
 import { matchesTaskSelector } from "../../utils/taskSelector";
 import { NodeSelector } from "../Common/NodeSelector";
@@ -583,9 +584,21 @@ export const CronTasksTab: React.FC<CronTasksTabProps> = ({ nodes, onExecuteNow 
         fullWidth
         PaperProps={{ sx: { borderRadius: 1, p: 1 } }}
       >
-        <DialogTitle sx={{ fontWeight: 700, color: "#0F172A", display: "flex", alignItems: "center", gap: 1 }}>
-          <Clock size={20} color="#4F46E5" />
-          {editingTask ? "Edit Cron Task" : "Create New Cron Task"}
+        <DialogTitle
+          sx={{
+            fontWeight: 700,
+            color: "#0F172A",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 1,
+          }}
+        >
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <Clock size={20} color="#4F46E5" />
+            {editingTask ? "Edit Cron Task" : "Create New Cron Task"}
+          </Box>
+          <DirtyChip isDirty={isDirty} />
         </DialogTitle>
 
         <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 1, pt: 1 }}>

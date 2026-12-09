@@ -42,6 +42,7 @@ import { derivePortFromIP } from "../../utils/port";
 import { resolvePeerEntrypoint, extractPort, formatEndpoint } from "../../utils/endpoint";
 import TextFieldWithCopy from "../Common/TextFieldWithCopy";
 import { guardDirtyClose } from "../../utils/dialog";
+import DirtyChip from "../Common/DirtyChip";
 
 export function getInterfaceNameWithSuffix(peerName: string, suffix: string, isExternal?: boolean): string {
   const cleanName = (peerName || "").trim();
@@ -1100,7 +1101,7 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
             <LinkIcon size={18} />
           )}
         </Box>
-        <Typography variant="h6" sx={{ fontWeight: 700, color: "#0F172A" }}>
+        <Typography variant="h6" sx={{ fontWeight: 700, color: "#0F172A", flex: 1 }}>
           {linkToEdit
             ? linkType === "virtual"
               ? `Edit Virtual Link: ${linkToEdit.from.name} ↔ ${linkToEdit.to.name}`
@@ -1119,6 +1120,7 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
                     ? "Create External Peering Link"
                     : "Create WireGuard Link"}
         </Typography>
+        <DirtyChip isDirty={isDirty} />
       </DialogTitle>
 
       <form onSubmit={handleSubmit}>

@@ -105,6 +105,7 @@ import { resolveHomepageUrl, isHttpUrl } from "../utils/appUrl";
 import { RenameAppModal } from "../components/Modals/RenameAppModal";
 import { SSHKeysTab } from "../components/Apps/SSHKeysTab";
 import { guardDirtyClose } from "../utils/dialog";
+import DirtyChip from "../components/Common/DirtyChip";
 
 const DOCKER_SAMPLE = `version: '3.8'
 services:
@@ -5157,9 +5158,10 @@ export const AppsPage: React.FC = () => {
           >
             <Database size={20} />
           </Box>
-          <Typography variant="h6" sx={{ fontWeight: 800 }}>
+          <Typography variant="h6" sx={{ fontWeight: 800, flex: 1 }}>
             {variables.some((v) => v.key === varKey) ? `Edit Variable: ${varKey}` : "Add Global Variable"}
           </Typography>
+          <DirtyChip isDirty={isVarDirty} />
         </DialogTitle>
         <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 1, pt: 2 }}>
           {varFormError && <Alert severity="error">{varFormError}</Alert>}
@@ -5318,9 +5320,12 @@ export const AppsPage: React.FC = () => {
               {editingApp ? `Edit ${editingApp.name}` : formType === "script" ? "Create Script" : "Create App"}
             </Typography>
           </Box>
-          <IconButton size="small" onClick={() => setModalOpen(false)}>
-            <X size={18} />
-          </IconButton>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <DirtyChip isDirty={isAppDirty} />
+            <IconButton size="small" onClick={() => setModalOpen(false)}>
+              <X size={18} />
+            </IconButton>
+          </Box>
         </DialogTitle>
 
         {/* Modal Navigation Tabs */}

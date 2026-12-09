@@ -16,6 +16,7 @@ import { Layers, Box as BoxIcon, Cpu, AlertCircle, CheckCircle2, Tag, Clock } fr
 import type { App } from "../../types/api";
 import { api } from "../../api/client";
 import { guardDirtyClose } from "../../utils/dialog";
+import DirtyChip from "../Common/DirtyChip";
 
 interface RenameAppModalProps {
   app: App | null;
@@ -117,7 +118,7 @@ export const RenameAppModal: React.FC<RenameAppModalProps> = ({ app, existingApp
           >
             <Layers size={20} />
           </Box>
-          <Box>
+          <Box sx={{ flex: 1 }}>
             <Typography variant="h6" sx={{ fontWeight: 700, fontSize: "1.1rem", lineHeight: 1.2, color: "#0F172A" }}>
               Rename App
             </Typography>
@@ -125,6 +126,7 @@ export const RenameAppModal: React.FC<RenameAppModalProps> = ({ app, existingApp
               Change workload identifier across mesh nodes
             </Typography>
           </Box>
+          <DirtyChip isDirty={isDirty} />
         </DialogTitle>
 
         <DialogContent sx={{ pt: 2, display: "flex", flexDirection: "column", gap: 1 }}>

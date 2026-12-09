@@ -17,6 +17,7 @@ import { Node } from "../../types/api";
 import { api } from "../../api/client";
 import { getInterfaceName } from "../../utils/interface";
 import { guardDirtyClose } from "../../utils/dialog";
+import DirtyChip from "../Common/DirtyChip";
 
 interface RenameNodeModalProps {
   node: Node | null;
@@ -127,7 +128,7 @@ export const RenameNodeModal: React.FC<RenameNodeModalProps> = ({
           >
             <Tag size={20} />
           </Box>
-          <Box>
+          <Box sx={{ flex: 1 }}>
             <Typography variant="h6" sx={{ fontWeight: 700, fontSize: "1.1rem", lineHeight: 1.2, color: "#0F172A" }}>
               Rename Node
             </Typography>
@@ -135,6 +136,7 @@ export const RenameNodeModal: React.FC<RenameNodeModalProps> = ({
               Change node identifier across mesh configuration
             </Typography>
           </Box>
+          <DirtyChip isDirty={isDirty} />
         </DialogTitle>
 
         <DialogContent sx={{ pt: 2, display: "flex", flexDirection: "column", gap: 1 }}>

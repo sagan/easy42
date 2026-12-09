@@ -19,6 +19,7 @@ import { Edit2, Plus, Trash2, X } from "lucide-react";
 import type { DNSCustomRecordRule, DNSCustomRecordType, Node } from "../../types/api";
 import { ALL_NODES_SELECTOR, isAllNodesSelector, NodeSelector, resolveSelector } from "../Common/NodeSelector";
 import { guardDirtyClose } from "../../utils/dialog";
+import DirtyChip from "../Common/DirtyChip";
 
 interface DNSCustomRecordsSectionProps {
   rules: DNSCustomRecordRule[];
@@ -378,9 +379,12 @@ export const DNSCustomRecordsSection: React.FC<DNSCustomRecordsSectionProps> = (
           <Typography variant="subtitle1" sx={{ fontWeight: 700, color: "#1E293B" }}>
             {editingIndex !== null ? "Edit Custom DNS Record Rule" : "Add Custom DNS Record Rule"}
           </Typography>
-          <IconButton size="small" onClick={() => setDialogOpen(false)}>
-            <X size={18} />
-          </IconButton>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <DirtyChip isDirty={isDirty} />
+            <IconButton size="small" onClick={() => setDialogOpen(false)}>
+              <X size={18} />
+            </IconButton>
+          </Box>
         </DialogTitle>
         <DialogContent dividers sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
           {formError && (

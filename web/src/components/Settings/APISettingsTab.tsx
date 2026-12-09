@@ -45,6 +45,7 @@ import {
 import { useMesh } from "../../context/MeshContext";
 import { api } from "../../api/client";
 import { guardDirtyClose } from "../../utils/dialog";
+import DirtyChip from "../Common/DirtyChip";
 import type { CustomAPI, CustomAPITestResponse } from "../../types/api";
 import { generatePassword } from "../../utils/common";
 
@@ -879,7 +880,17 @@ export const APISettingsTab: React.FC = () => {
           sx: { borderRadius: 1, maxHeight: "90vh" },
         }}
       >
-        <DialogTitle sx={{ fontWeight: 700, pb: 1, borderBottom: "1px solid #E2E8F0" }}>
+        <DialogTitle
+          sx={{
+            fontWeight: 700,
+            pb: 1,
+            borderBottom: "1px solid #E2E8F0",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 1,
+          }}
+        >
           <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
             <Box
               sx={{
@@ -897,6 +908,7 @@ export const APISettingsTab: React.FC = () => {
               {editingApi ? `Edit API: ${editingApi.id}` : "New Programmable API"}
             </Typography>
           </Box>
+          <DirtyChip isDirty={isDirty} />
         </DialogTitle>
 
         <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 1, pt: 2, pb: 2 }}>

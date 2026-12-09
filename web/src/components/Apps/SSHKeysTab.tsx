@@ -30,6 +30,8 @@ import {
   ToggleButtonGroup,
   Tooltip,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import {
   Check,
@@ -49,6 +51,7 @@ import {
 } from "lucide-react";
 import { api } from "../../api/client";
 import { guardDirtyClose } from "../../utils/dialog";
+import DirtyChip from "../Common/DirtyChip";
 import { useMesh } from "../../context/MeshContext";
 import type {
   Node,
@@ -130,6 +133,8 @@ const SSHKeyRuleDialog: React.FC<{
   onClose: () => void;
   onSave: (rule: Partial<SSHKeyRule>) => Promise<void>;
 }> = ({ open, rule, nodes, saving, onClose, onSave }) => {
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("md"));
   const [ruleId, setRuleId] = useState("");
   const [type, setType] = useState<SSHKeyRuleType>("all");
   const [enabled, setEnabled] = useState(true);
@@ -229,6 +234,7 @@ const SSHKeyRuleDialog: React.FC<{
       disableEscapeKeyDown={isDirty}
       maxWidth="md"
       fullWidth
+      fullScreen={isMobile}
       PaperProps={{ sx: { borderRadius: "16px" } }}
     >
       <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, pb: 1 }}>
@@ -236,7 +242,7 @@ const SSHKeyRuleDialog: React.FC<{
           sx={{
             width: 36,
             height: 36,
-            borderRadius: "8px",
+            borderRadius: isMobile ? 0 : 1,
             bgcolor: "#EEF2FF",
             color: "#4F46E5",
             display: "flex",
@@ -250,6 +256,7 @@ const SSHKeyRuleDialog: React.FC<{
           {rule ? "Edit SSH Key Rule" : "Add SSH Key Rule"}
         </Typography>
         <Box sx={{ flex: 1 }} />
+        <DirtyChip isDirty={isDirty} />
         <IconButton size="small" onClick={onClose}>
           <X size={18} />
         </IconButton>
@@ -303,7 +310,16 @@ const SSHKeyRuleDialog: React.FC<{
         <Divider />
 
         <Box>
-          <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1, flexWrap: "wrap", gap: 1 }}>
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              mb: 1,
+              flexWrap: "wrap",
+              gap: 1,
+            }}
+          >
             <Typography variant="subtitle2" sx={{ fontWeight: 800, color: "#1E293B" }}>
               Source
             </Typography>
@@ -365,8 +381,9 @@ const SSHKeyRuleDialog: React.FC<{
                 />
               </Box>
               <Typography variant="caption" sx={{ color: "#64748B", display: "block", mb: 1 }}>
-                Enter one key per line in <code>authorized_keys</code> (<code>&lt;algorithm&gt; &lt;key&gt; [comment]</code>) or{" "}
-                <code>known_hosts</code> (<code>&lt;hostnames&gt; &lt;algorithm&gt; &lt;key&gt; [comment]</code>) format. Blank lines and{" "}
+                Enter one key per line in <code>authorized_keys</code> (
+                <code>&lt;algorithm&gt; &lt;key&gt; [comment]</code>) or <code>known_hosts</code> (
+                <code>&lt;hostnames&gt; &lt;algorithm&gt; &lt;key&gt; [comment]</code>) format. Blank lines and{" "}
                 <code>#</code> comments are ignored.
               </Typography>
               <TextField
@@ -552,7 +569,7 @@ const SSHKeyRuleKeysDialog: React.FC<{
           sx={{
             width: 36,
             height: 36,
-            borderRadius: "8px",
+            borderRadius: 1,
             bgcolor: "#EEF2FF",
             color: "#4F46E5",
             display: "flex",
@@ -1432,8 +1449,7 @@ export const SSHKeysTab: React.FC = () => {
                   : describeSelector(deleteRule.src_selector || {})
                 : ""}
             </strong>{" "}
-            to{" "}
-            <strong>{deleteRule ? describeSelector(deleteRule.dst_selector) : ""}</strong>? Keys that are no longer
+            to <strong>{deleteRule ? describeSelector(deleteRule.dst_selector) : ""}</strong>? Keys that are no longer
             granted by any rule are removed from the destination key files on the next sync.
           </Typography>
         </DialogContent>

@@ -46,6 +46,7 @@ import { findInitialNodePosition } from "../../utils/nodePlacement";
 import { useMesh } from "../../context/MeshContext";
 import FreeTextField from "../Common/FreeTextField";
 import { guardDirtyClose } from "../../utils/dialog";
+import DirtyChip from "../Common/DirtyChip";
 
 const HOOK_TYPES = [
   { value: "bird", label: "BIRD: Global / Post (e.g. protocol direct)" },
@@ -846,7 +847,7 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
           sx={{
             width: 34,
             height: 34,
-            borderRadius: 1,
+            borderRadius: isMobile ? 0 : 1,
             backgroundColor: isClient
               ? "rgba(13, 148, 136, 0.1)"
               : isExternal
@@ -868,7 +869,7 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
             <Server size={18} />
           )}
         </Box>
-        <Typography variant="h6" sx={{ fontWeight: 700, color: "#0F172A" }}>
+        <Typography variant="h6" sx={{ fontWeight: 700, color: "#0F172A", flex: 1 }}>
           {nodeToEdit
             ? isClient
               ? `Edit Client Node: ${nodeToEdit.name}`
@@ -881,6 +882,7 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
                 ? "Add External Peer (DN42)"
                 : "Add New Mesh Node"}
         </Typography>
+        <DirtyChip isDirty={isDirty} />
       </DialogTitle>
 
       <form onSubmit={handleSubmit}>

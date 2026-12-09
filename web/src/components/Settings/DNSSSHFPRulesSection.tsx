@@ -18,6 +18,7 @@ import { Edit2, Plus, Trash2, X } from "lucide-react";
 import type { DNSSSHFPAlgorithm, DNSSSHFPRule, Node } from "../../types/api";
 import { ALL_NODES_SELECTOR, isAllNodesSelector, NodeSelector, resolveSelector } from "../Common/NodeSelector";
 import { guardDirtyClose } from "../../utils/dialog";
+import DirtyChip from "../Common/DirtyChip";
 
 interface DNSSSHFPRulesSectionProps {
   rules: DNSSSHFPRule[];
@@ -266,9 +267,12 @@ export const DNSSSHFPRulesSection: React.FC<DNSSSHFPRulesSectionProps> = ({
           <Typography variant="subtitle1" sx={{ fontWeight: 700, color: "#1E293B" }}>
             {editingIndex !== null ? "Edit SSHFP Record Rule" : "Add SSHFP Record Rule"}
           </Typography>
-          <IconButton size="small" onClick={() => setDialogOpen(false)}>
-            <X size={18} />
-          </IconButton>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <DirtyChip isDirty={isDirty} />
+            <IconButton size="small" onClick={() => setDialogOpen(false)}>
+              <X size={18} />
+            </IconButton>
+          </Box>
         </DialogTitle>
         <DialogContent dividers sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
           {formError && (
