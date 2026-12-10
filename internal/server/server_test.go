@@ -310,6 +310,9 @@ func TestUpdateLinkAPI(t *testing.T) {
 	if err := json.Unmarshal(wLink.Body.Bytes(), &added); err != nil {
 		t.Fatalf("Failed to decode added link response: %v", err)
 	}
+	if added.From.ListenPort != 50001 || added.To.ListenPort != 50002 {
+		t.Errorf("Unexpected added link ports: from=%d, to=%d", added.From.ListenPort, added.To.ListenPort)
+	}
 	if added.From.Cost != 35 || added.To.Cost != 45 {
 		t.Errorf("Unexpected added link costs: from=%d, to=%d", added.From.Cost, added.To.Cost)
 	}

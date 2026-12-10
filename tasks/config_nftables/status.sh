@@ -5,8 +5,8 @@ if [ -f "$SCRIPT_DIR/common.sh" ]; then
 fi
 
 if ! command -v nft >/dev/null 2>&1; then
-    echo "Not applicable: nft command not found. Is nftables installed?"
-    exit 20
+    echo "nftables is not installed; ready to install nftables and configure autostart"
+    exit 0
 fi
 
 if is_service_installed nftables; then

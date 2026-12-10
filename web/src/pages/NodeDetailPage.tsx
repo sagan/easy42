@@ -2165,6 +2165,134 @@ export const NodeDetailPage: React.FC = () => {
                     </Box>
                   )}
 
+                  {/* Node Endpoints */}
+                  <Box sx={{ mt: 3 }}>
+                    <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1 }}>
+                      <Typography variant="caption" sx={{ color: "#64748B", fontWeight: 700, display: "block" }}>
+                        ENDPOINTS ({node.entrypoints?.length || 0})
+                      </Typography>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={<Edit2 size={13} />}
+                        onClick={() => {
+                          setNodeToEdit(node);
+                          setAddNodeOpen(true);
+                        }}
+                        sx={{ fontSize: "0.72rem", py: 0.2, px: 1, borderColor: "#CBD5E1", color: "#334155" }}
+                      >
+                        Edit
+                      </Button>
+                    </Box>
+                    {node.entrypoints && node.entrypoints.length > 0 ? (
+                      <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+                        {node.entrypoints.map((ep, idx) => (
+                          <Box
+                            key={idx}
+                            sx={{
+                              p: 1.2,
+                              borderRadius: 1,
+                              bgcolor: "#F8FAFC",
+                              border: "1px solid #E2E8F0",
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              flexWrap: "wrap",
+                              gap: 1,
+                            }}
+                          >
+                            <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, minWidth: 0 }}>
+                              <Typography
+                                variant="body2"
+                                className="mono-font"
+                                sx={{
+                                  fontWeight: 700,
+                                  color: ep.ip ? "#0891B2" : "#D97706",
+                                  wordBreak: "break-all",
+                                }}
+                              >
+                                {ep.ip || (node.is_external ? "No endpoint" : "Outbound SNAT (Strict)")}
+                              </Typography>
+                              {ep.ip && (
+                                <Tooltip title={copiedKey === `overview_ep_${idx}` ? "Copied!" : "Copy Endpoint"}>
+                                  <IconButton
+                                    size="small"
+                                    onClick={() => handleCopy(`overview_ep_${idx}`, ep.ip!)}
+                                    sx={{ p: 0.3, color: "#64748B" }}
+                                  >
+                                    {copiedKey === `overview_ep_${idx}` ? (
+                                      <Check size={14} color="#059669" />
+                                    ) : (
+                                      <Copy size={14} />
+                                    )}
+                                  </IconButton>
+                                </Tooltip>
+                              )}
+                            </Box>
+                            <Box sx={{ display: "flex", gap: 0.6, alignItems: "center", flexWrap: "wrap" }}>
+                              {ep.ports?.map((p, pIdx) => {
+                                const portLabel = p.range
+                                  ? `Port ${p.range}`
+                                  : p.external_port && p.port && p.external_port !== p.port
+                                    ? `Port ${p.port} → ${p.external_port}`
+                                    : `Port ${p.external_port || p.port}`;
+                                return (
+                                  <Chip
+                                    key={pIdx}
+                                    label={portLabel}
+                                    size="small"
+                                    variant="outlined"
+                                    sx={{ height: 20, fontSize: "0.68rem", borderColor: "#CBD5E1", color: "#334155" }}
+                                  />
+                                );
+                              })}
+                              {ep.mtu && (
+                                <Chip
+                                  label={`MTU ${ep.mtu}`}
+                                  size="small"
+                                  variant="outlined"
+                                  sx={{ height: 20, fontSize: "0.68rem", borderColor: "#CBD5E1", color: "#334155" }}
+                                />
+                              )}
+                              {ep.tags && ep.tags.length > 0 ? (
+                                ep.tags.map((tag) => (
+                                  <Chip
+                                    key={tag}
+                                    label={tag}
+                                    size="small"
+                                    sx={{
+                                      height: 20,
+                                      fontSize: "0.68rem",
+                                      fontWeight: 600,
+                                      bgcolor: "#EEF2FF",
+                                      color: "#4F46E5",
+                                    }}
+                                  />
+                                ))
+                              ) : (
+                                <Chip
+                                  label="default"
+                                  size="small"
+                                  sx={{
+                                    height: 20,
+                                    fontSize: "0.68rem",
+                                    fontWeight: 600,
+                                    bgcolor: "#EEF2FF",
+                                    color: "#4F46E5",
+                                  }}
+                                />
+                              )}
+                            </Box>
+                          </Box>
+                        ))}
+                      </Box>
+                    ) : (
+                      <Typography variant="caption" sx={{ color: "#94A3B8", fontStyle: "italic" }}>
+                        No endpoints configured
+                      </Typography>
+                    )}
+                  </Box>
+
                   {/* Node Tags */}
                   <Box sx={{ mt: 3 }}>
                     <Typography variant="caption" sx={{ color: "#64748B", fontWeight: 700, display: "block", mb: 1 }}>

@@ -1003,6 +1003,7 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
             disabled: linkDisabled,
             psk: pskVal,
             from: {
+              listen_port: fromPort || undefined,
               use_ip: fromUseIp,
               policy: fromPolicy,
               routing_policy: fromRoutingPolicy || undefined,
@@ -1016,6 +1017,7 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
               obfuscator_parameters: fromObfuscatorParamsValue,
             },
             to: {
+              listen_port: toPort || undefined,
               use_ip: toUseIp,
               policy: toPolicy,
               routing_policy: toRoutingPolicy || undefined,

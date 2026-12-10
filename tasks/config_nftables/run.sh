@@ -4,6 +4,20 @@ if [ -f "$SCRIPT_DIR/common.sh" ]; then
     . "$SCRIPT_DIR/common.sh"
 fi
 
+# Auto-install nftables if not present
+if ! command -v nft >/dev/null 2>&1; then
+    echo "nftables is not installed. Attempting to install nftables..."
+    if ! install_packages nftables; then
+        echo "Error: Failed to install nftables automatically. Please install nftables manually." >&2
+        exit 1
+    fi
+    if ! command -v nft >/dev/null 2>&1; then
+        echo "Error: nftables installation finished but 'nft' binary was not found." >&2
+        exit 1
+    fi
+    echo "nftables installed successfully: $(nft --version 2>&1 | head -n1)"
+fi
+
 # Ensure /etc/easy42.nft exists as placeholder so syntax check passes
 if [ ! -f /etc/easy42.nft ]; then
     echo "Creating placeholder /etc/easy42.nft..."

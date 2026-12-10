@@ -862,6 +862,22 @@ func (s *Server) handleAddLink(w http.ResponseWriter, r *http.Request) {
 	var link *config.Link
 	var err error
 	if req.From != nil || req.To != nil || assignIPv4 || disableBFD || linkNote != "" || disabled {
+		if req.FromPort > 0 {
+			if req.From == nil {
+				req.From = &config.LinkEnd{}
+			}
+			if req.From.ListenPort == 0 {
+				req.From.ListenPort = req.FromPort
+			}
+		}
+		if req.ToPort > 0 {
+			if req.To == nil {
+				req.To = &config.LinkEnd{}
+			}
+			if req.To.ListenPort == 0 {
+				req.To.ListenPort = req.ToPort
+			}
+		}
 		link, err = s.mgr.AddLinkWithAllOptionsAndNote(fromNode, toNode, req.From, req.To, req.Tags, assignIPv4, disableBFD, linkNote, fromMTU, toMTU)
 		if err == nil && link != nil && disabled {
 			link, _ = s.mgr.UpdateLinkWithAllOptions(fromNode, toNode, req.From, req.To, req.Tags, req.AssignIPv4, req.DisableBFD, req.Note, &disabled)
