@@ -21,10 +21,10 @@ export PATH
 # 1. Interface Whitelist Check
 # Hardcode whitelist to support "lo", "dummy*", or standard interfaces
 case "$NODE_INTERFACE" in
-    lo|dummy*|eth*|ens*|enp*|eno*|wl*|wlan*)
+    lo|dummy*|eth*|ens*|enp*|eno*|wl*|wlan*|br-*)
         ;;
     *)
-        echo "Not Supported: interface '${NODE_INTERFACE:-<empty>}' is not supported (permitted: 'lo', 'dummy*', 'eth*', etc.)"
+        echo "Not Supported: interface '${NODE_INTERFACE:-<empty>}' is not supported (permitted: 'lo', 'dummy*', 'eth*', 'br-*', etc.)"
         exit 20
         ;;
 esac
@@ -105,7 +105,12 @@ if [ "$NODE_INTERFACE" = "lo" ]; then
     fi
 fi
 
-# 5. Helper to resolve target interface for systemd networkd-dispatcher
+# Helper to detect OpenWrt UCI network configuration
+is_openwrt() {
+    [ -f /etc/config/network ] && command -v uci >/dev/null 2>&1
+}
+
+# 5. Helper to resolve target interface for systemd networkd-dispatcher / OpenWrt hotplug
 get_target_iface() {
     local iface=""
     if [ -n "$NODE_INTERFACE" ] && [ "$NODE_INTERFACE" != "lo" ]; then
@@ -129,7 +134,23 @@ CUSTOM_MISSING_REASONS=""
 if [ "$HAS_CUSTOM_SCRIPT" = "1" ] && [ -f "$SCRIPT_DIR/custom_network.sh" ]; then
     TARGET_IFACE="$(get_target_iface)"
 
-    if has_systemd || [ -d /etc/systemd/system ] || (command -v systemctl >/dev/null 2>&1); then
+    if is_openwrt; then
+        HOTPLUG_SCRIPT="/etc/hotplug.d/iface/99-easy42"
+        if [ ! -x "$HOTPLUG_SCRIPT" ]; then
+            CUSTOM_SCRIPT_CONFIGURED=0
+            CUSTOM_MISSING_REASONS="missing $HOTPLUG_SCRIPT"
+        else
+            CURRENT_CUSTOM=$(sed -n '/### EASY42_CUSTOM_START/,/### EASY42_CUSTOM_END/p' "$HOTPLUG_SCRIPT" 2>/dev/null | sed '1d;$d')
+            DESIRED_CUSTOM=$(cat "$SCRIPT_DIR/custom_network.sh")
+            if [ "$CURRENT_CUSTOM" != "$DESIRED_CUSTOM" ]; then
+                CUSTOM_SCRIPT_CONFIGURED=0
+                CUSTOM_MISSING_REASONS="custom script outdated in $HOTPLUG_SCRIPT"
+            elif ! grep -Fq "if [ \"\$DEVICE\" != \"$TARGET_IFACE\" ]" "$HOTPLUG_SCRIPT" 2>/dev/null; then
+                CUSTOM_SCRIPT_CONFIGURED=0
+                CUSTOM_MISSING_REASONS="target interface mismatch in $HOTPLUG_SCRIPT (expected $TARGET_IFACE)"
+            fi
+        fi
+    elif has_systemd || [ -d /etc/systemd/system ] || (command -v systemctl >/dev/null 2>&1); then
         DISPATCHER_SCRIPT="/etc/networkd-dispatcher/routable.d/99-easy42.sh"
         OVERRIDE_FILE="/etc/systemd/system/networkd-dispatcher.service.d/90-easy42.conf"
         NETWORKD_OVERRIDE_FILE="/etc/systemd/networkd.conf.d/90-easy42.conf"

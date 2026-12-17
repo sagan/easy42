@@ -2184,7 +2184,7 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
                     placeholder={
                       "# Example idempotent policy routing rules:\nip rule del table 42 2>/dev/null || true\nip rule add table 42 prio 100"
                     }
-                    helperText="Idempotent custom network script executed by the system network manager when the interface becomes routable (networkd-dispatcher on systemd or /etc/network/interfaces on Alpine). Use 'Configure Network' Device Helper task to apply this config to nodes."
+                    helperText="Idempotent custom network script executed by the system network manager when the interface becomes routable (networkd-dispatcher on systemd, /etc/network/interfaces on Alpine, or /etc/hotplug.d/iface/99-easy42 on OpenWrt). Use 'Configure Network' Device Helper task to apply this config to nodes."
                     disabled={saving}
                     InputProps={{
                       sx: {

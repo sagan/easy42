@@ -38,10 +38,10 @@ trap cleanup_temps EXIT INT TERM
 
 # 1. Interface Whitelist Check & Type Classification
 case "$NODE_INTERFACE" in
-    lo|dummy*|eth*|ens*|enp*|eno*|wl*|wlan*)
+    lo|dummy*|eth*|ens*|enp*|eno*|wl*|wlan*|br-*)
         ;;
     *)
-        echo "Error: interface '${NODE_INTERFACE:-<empty>}' is not supported (permitted: 'lo', 'dummy*', 'eth*', etc.)" >&2
+        echo "Error: interface '${NODE_INTERFACE:-<empty>}' is not supported (permitted: 'lo', 'dummy*', 'eth*', 'br-*', etc.)" >&2
         exit 20
         ;;
 esac
@@ -147,7 +147,12 @@ fi
 
 ALL_DESIRED_IPS="${IPV4_LIST}${IPV4_LIST:+ }${IPV6_LIST}"
 
-# Helper to resolve target interface for systemd networkd-dispatcher
+# Helper to detect OpenWrt UCI network configuration
+is_openwrt() {
+    [ -f /etc/config/network ] && command -v uci >/dev/null 2>&1
+}
+
+# Helper to resolve target interface for systemd networkd-dispatcher / OpenWrt hotplug
 get_target_iface() {
     local iface=""
     if [ -n "$NODE_INTERFACE" ] && [ "$NODE_INTERFACE" != "lo" ]; then
@@ -230,7 +235,26 @@ fi
 
 # Check if custom network script is already configured (or needs removal)
 CUSTOM_CONFIGURED=1
-if has_systemd || [ -d /etc/systemd/system ] || (command -v systemctl >/dev/null 2>&1); then
+if is_openwrt; then
+    HOTPLUG_SCRIPT="/etc/hotplug.d/iface/99-easy42"
+    if [ "$HAS_CUSTOM_SCRIPT" = "1" ] && [ -f "$SCRIPT_DIR/custom_network.sh" ]; then
+        TARGET_IFACE="$(get_target_iface)"
+        if [ ! -x "$HOTPLUG_SCRIPT" ]; then
+            CUSTOM_CONFIGURED=0
+        else
+            CURRENT_CUSTOM=$(sed -n '/### EASY42_CUSTOM_START/,/### EASY42_CUSTOM_END/p' "$HOTPLUG_SCRIPT" 2>/dev/null | sed '1d;$d')
+            DESIRED_CUSTOM=$(cat "$SCRIPT_DIR/custom_network.sh")
+            if [ "$CURRENT_CUSTOM" != "$DESIRED_CUSTOM" ] || ! grep -Fq "if [ \"\$DEVICE\" != \"$TARGET_IFACE\" ]" "$HOTPLUG_SCRIPT" 2>/dev/null; then
+                CUSTOM_CONFIGURED=0
+            fi
+        fi
+    else
+        # Needs cleanup if previously installed
+        if [ -f "$HOTPLUG_SCRIPT" ]; then
+            CUSTOM_CONFIGURED=0
+        fi
+    fi
+elif has_systemd || [ -d /etc/systemd/system ] || (command -v systemctl >/dev/null 2>&1); then
     DISPATCHER_SCRIPT="/etc/networkd-dispatcher/routable.d/99-easy42.sh"
     OVERRIDE_FILE="/etc/systemd/system/networkd-dispatcher.service.d/90-easy42.conf"
     NETWORKD_OVERRIDE_FILE="/etc/systemd/networkd.conf.d/90-easy42.conf"
@@ -280,18 +304,18 @@ fi
 
 # 6. Detect native network manager
 NET_MGR=""
-if command -v netplan >/dev/null 2>&1 && [ -d /etc/netplan ]; then
+if is_openwrt; then
+    NET_MGR="openwrt"
+elif command -v netplan >/dev/null 2>&1 && [ -d /etc/netplan ]; then
     NET_MGR="netplan"
 elif [ -f /etc/network/interfaces ] || [ "$OS_ID" = "alpine" ]; then
     NET_MGR="interfaces"
 elif [ -d /etc/systemd/network ] && (is_service_running systemd-networkd || is_service_enabled systemd-networkd); then
     NET_MGR="networkd"
-elif [ -f /etc/config/network ] && command -v uci >/dev/null 2>&1; then
-    NET_MGR="openwrt"
 elif has_systemd || command -v systemctl >/dev/null 2>&1; then
     NET_MGR="networkd"
 else
-    echo "Error: No supported native network manager found (checked: netplan, /etc/network/interfaces, systemd-networkd, openwrt)" >&2
+    echo "Error: No supported native network manager found (checked: openwrt, netplan, /etc/network/interfaces, systemd-networkd)" >&2
     exit 1
 fi
 
@@ -302,7 +326,14 @@ if [ "$NEED_IP_CONFIG" -eq 1 ]; then
         dummy)
             $SUDO modprobe dummy 2>/dev/null || true
             if ! ip link show "$NODE_INTERFACE" >/dev/null 2>&1; then
-                $SUDO ip link add "$NODE_INTERFACE" type dummy 2>/dev/null || true
+                if ! $SUDO ip link add "$NODE_INTERFACE" type dummy 2>/dev/null; then
+                    if [ "$NET_MGR" = "openwrt" ]; then
+                        echo "Attempting to install kmod-dummy on OpenWrt..."
+                        install_packages kmod-dummy 2>/dev/null || true
+                        $SUDO modprobe dummy 2>/dev/null || $SUDO insmod dummy 2>/dev/null || true
+                        $SUDO ip link add "$NODE_INTERFACE" type dummy 2>/dev/null || true
+                    fi
+                fi
             fi
             $SUDO ip link set "$NODE_INTERFACE" up 2>/dev/null || true
             ;;
@@ -580,32 +611,95 @@ EOF
             ;;
 
         openwrt)
-            echo "Configuring OpenWrt interface $NODE_INTERFACE via uci..."
+            echo "Configuring OpenWrt interface $NODE_INTERFACE via uci (/etc/config/network)..."
+            backup_file /etc/config/network
+
+            # Detect UCI device option name (OpenWrt 21.02+ uses 'device', legacy 19.07 uses 'ifname')
+            UCI_DEV_OPT="device"
+            if ! uci -q get network.loopback.device >/dev/null 2>&1 && uci -q get network.loopback.ifname >/dev/null 2>&1; then
+                UCI_DEV_OPT="ifname"
+            fi
+
             if [ "$IFACE_TYPE" = "dummy" ]; then
                 $SUDO uci -q delete network.easy42_dummy_dev || true
                 $SUDO uci set network.easy42_dummy_dev=device
                 $SUDO uci set network.easy42_dummy_dev.name="$NODE_INTERFACE"
                 $SUDO uci set network.easy42_dummy_dev.type='dummy'
+            else
+                $SUDO uci -q delete network.easy42_dummy_dev || true
             fi
-            $SUDO uci -q delete network.easy42_node || true
-            $SUDO uci set network.easy42_node=interface
-            $SUDO uci set network.easy42_node.device="$NODE_INTERFACE"
-            $SUDO uci set network.easy42_node.proto='static'
-            for ip in $MANAGE_IPV4_LIST; do
-                $SUDO uci add_list network.easy42_node.ipaddr="${ip}/32"
-            done
-            for ip in $MANAGE_IPV6_LIST; do
-                $SUDO uci add_list network.easy42_node.ip6addr="${ip}/128"
-            done
+
+            if [ -n "$MANAGE_IPV4_LIST" ] || [ -n "$MANAGE_IPV6_LIST" ]; then
+                $SUDO uci -q delete network.easy42_node || true
+                $SUDO uci set network.easy42_node=interface
+                $SUDO uci set "network.easy42_node.${UCI_DEV_OPT}=$NODE_INTERFACE"
+                $SUDO uci set network.easy42_node.proto='static'
+                for ip in $MANAGE_IPV4_LIST; do
+                    $SUDO uci add_list network.easy42_node.ipaddr="${ip}/32"
+                done
+                for ip in $MANAGE_IPV6_LIST; do
+                    $SUDO uci add_list network.easy42_node.ip6addr="${ip}/128"
+                done
+            fi
+
             $SUDO uci commit network
-            $SUDO /etc/init.d/network restart || true
+            echo "Reloading OpenWrt network configuration..."
+            $SUDO /etc/init.d/network reload || $SUDO /etc/init.d/network restart || true
+            $SUDO ifup easy42_node 2>/dev/null || true
+
+            # Wait briefly for netifd to finish binding addresses asynchronously
+            WAIT_TRIES=0
+            while [ "$WAIT_TRIES" -lt 5 ]; do
+                ALL_BOUND=1
+                for ip in $MANAGE_IPV4_LIST $MANAGE_IPV6_LIST; do
+                    if ! ip_exists_on_host "$ip"; then
+                        ALL_BOUND=0
+                        break
+                    fi
+                done
+                [ "$ALL_BOUND" -eq 1 ] && break
+                WAIT_TRIES=$((WAIT_TRIES + 1))
+                sleep 1
+            done
             ;;
     esac
 fi
 
-# 8. Configure custom network script (systemd or Alpine/interfaces)
+# 8. Configure custom network script (OpenWrt hotplug.d, systemd, or Alpine/interfaces)
 if [ "$CUSTOM_CONFIGURED" -eq 0 ]; then
-    if has_systemd || [ -d /etc/systemd/system ] || (command -v systemctl >/dev/null 2>&1); then
+    if [ "$NET_MGR" = "openwrt" ]; then
+        HOTPLUG_DIR="/etc/hotplug.d/iface"
+        HOTPLUG_SCRIPT="${HOTPLUG_DIR}/99-easy42"
+        if [ "$HAS_CUSTOM_SCRIPT" = "1" ] && [ -f "$SCRIPT_DIR/custom_network.sh" ]; then
+            TARGET_IFACE="$(get_target_iface)"
+            echo "Configuring custom network script for interface '$TARGET_IFACE' via OpenWrt hotplug ($HOTPLUG_SCRIPT)..."
+            $SUDO mkdir -p "$HOTPLUG_DIR"
+            TMP_HOTPLUG="$(make_temp)"
+            {
+                echo "#!/bin/sh"
+                echo ""
+                echo "[ \"\$ACTION\" = \"ifup\" ] || exit 0"
+                echo "if [ \"\$DEVICE\" != \"$TARGET_IFACE\" ] && [ \"\$INTERFACE\" != \"easy42_node\" ]; then"
+                echo "  exit 0"
+                echo "fi"
+                echo ""
+                echo "# user defined scripts"
+                echo "### EASY42_CUSTOM_START"
+                cat "$SCRIPT_DIR/custom_network.sh"
+                echo ""
+                echo "### EASY42_CUSTOM_END"
+            } > "$TMP_HOTPLUG"
+            $SUDO cp -f "$TMP_HOTPLUG" "$HOTPLUG_SCRIPT"
+            $SUDO chmod 755 "$HOTPLUG_SCRIPT"
+            $SUDO chown root:root "$HOTPLUG_SCRIPT" 2>/dev/null || true
+            $SUDO sh -c 'ACTION=ifup INTERFACE=easy42_node DEVICE="$1" "$2"' _ "$TARGET_IFACE" "$HOTPLUG_SCRIPT" || true
+        else
+            if [ -f "$HOTPLUG_SCRIPT" ]; then
+                echo "Removing custom network script from $HOTPLUG_SCRIPT..."
+                $SUDO rm -f "$HOTPLUG_SCRIPT"
+            fi
+        fi
+    elif has_systemd || [ -d /etc/systemd/system ] || (command -v systemctl >/dev/null 2>&1); then
         ROUTABLE_DIR="/etc/networkd-dispatcher/routable.d"
         OVERRIDE_DIR="/etc/systemd/system/networkd-dispatcher.service.d"
         NETWORKD_OVERRIDE_DIR="/etc/systemd/networkd.conf.d"
