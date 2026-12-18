@@ -242,6 +242,8 @@ export const api = {
     to_mark?: string;
     from_note?: string;
     to_note?: string;
+    from_tag?: string;
+    to_tag?: string;
     note?: string;
     mtu?: number;
     tags?: string[];
@@ -289,6 +291,8 @@ export const api = {
     to_mark?: string;
     from_note?: string;
     to_note?: string;
+    from_tag?: string;
+    to_tag?: string;
     note?: string;
     mtu?: number;
     tags?: string[];

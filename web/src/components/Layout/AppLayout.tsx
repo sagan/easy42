@@ -803,6 +803,7 @@ export const AppLayout: React.FC = () => {
         initialFrom={connectFrom}
         initialTo={connectTo}
         nodes={nodes}
+        links={links}
         onLinkAdded={() => loadData()}
         onLinkUpdated={(updated) => {
           setSelectedLink(updated);

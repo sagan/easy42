@@ -39,10 +39,12 @@ type ApplyNodeDiff struct {
 
 // ApplyLinkDiff represents modifications to a link
 type ApplyLinkDiff struct {
-	From    string           `json:"from"`
-	To      string           `json:"to"`
-	Action  string           `json:"action"` // "create" or "update"
-	Changes []ApplyFieldDiff `json:"changes"`
+	From          string           `json:"from"`
+	To            string           `json:"to"`
+	FromInterface string           `json:"from_interface,omitempty"`
+	ToInterface   string           `json:"to_interface,omitempty"`
+	Action        string           `json:"action"` // "create" or "update"
+	Changes       []ApplyFieldDiff `json:"changes"`
 }
 
 // ApplyAppDiff represents modifications to an app
@@ -251,6 +253,10 @@ func (m *Manager) ApplyConfigChange(content string) (*ApplyResult, error) {
 	// Recompute link endpoints and link-local IPs
 	m.recomputeLinksAndEndpoints(cloned, now)
 
+	if err := validateMeshIntegrity(cloned); err != nil {
+		return nil, fmt.Errorf("apply validation failed: %w", err)
+	}
+
 	// Create backup
 	backupFile := filepath.Join(m.store.DataDir(), fmt.Sprintf("config.json.bak.%d", now.Unix()))
 	origBytes, _ := json.MarshalIndent(cfg, "", "  ")
@@ -270,7 +276,11 @@ func (m *Manager) ApplyConfigChange(content string) (*ApplyResult, error) {
 	affectedLinks := make([]string, 0)
 	if preview.Links != nil {
 		for _, l := range preview.Links {
-			affectedLinks = append(affectedLinks, fmt.Sprintf("%s <-> %s", l.From, l.To))
+			if l.FromInterface != "" || l.ToInterface != "" {
+				affectedLinks = append(affectedLinks, fmt.Sprintf("%s (%s) <-> %s (%s)", l.From, l.FromInterface, l.To, l.ToInterface))
+			} else {
+				affectedLinks = append(affectedLinks, fmt.Sprintf("%s <-> %s", l.From, l.To))
+			}
 		}
 	}
 
@@ -392,13 +402,45 @@ func (m *Manager) simulateApply(cfg *config.Config, patch *config.ConfigPatch) (
 	// 2. Apply Links
 	if patch.Links != nil {
 		for _, lp := range *patch.Links {
-			existingIdx := -1
+			var patchFromIface, patchToIface string
+			if lp.From != nil && lp.From.Interface != nil {
+				patchFromIface = strings.TrimSpace(*lp.From.Interface)
+			}
+			if lp.To != nil && lp.To.Interface != nil {
+				patchToIface = strings.TrimSpace(*lp.To.Interface)
+			}
+
+			var pairCandidates []int
 			for i, l := range cfg.Links {
 				if (strings.EqualFold(l.From.Name, lp.From.Name) && strings.EqualFold(l.To.Name, lp.To.Name)) ||
 					(strings.EqualFold(l.From.Name, lp.To.Name) && strings.EqualFold(l.To.Name, lp.From.Name)) {
-					existingIdx = i
-					break
+					pairCandidates = append(pairCandidates, i)
 				}
+			}
+
+			existingIdx := -1
+			if patchFromIface != "" || patchToIface != "" {
+				var matched []int
+				for _, idx := range pairCandidates {
+					l := cfg.Links[idx]
+					lFromIface, lToIface := l.From.Interface, l.To.Interface
+					if strings.EqualFold(l.From.Name, lp.To.Name) && strings.EqualFold(l.To.Name, lp.From.Name) {
+						lFromIface, lToIface = l.To.Interface, l.From.Interface
+					}
+					if (patchFromIface == "" || lFromIface == patchFromIface) &&
+						(patchToIface == "" || lToIface == patchToIface) {
+						matched = append(matched, idx)
+					}
+				}
+				if len(matched) == 1 {
+					existingIdx = matched[0]
+				} else if len(matched) > 1 {
+					return nil, nil, fmt.Errorf("ambiguous link patch between '%s' and '%s': %d links match the specified interface(s); specify both from.interface and to.interface", lp.From.Name, lp.To.Name, len(matched))
+				}
+			} else if len(pairCandidates) == 1 {
+				existingIdx = pairCandidates[0]
+			} else if len(pairCandidates) > 1 {
+				return nil, nil, fmt.Errorf("ambiguous link patch between '%s' and '%s': %d links exist; specify from.interface or to.interface to target a specific link", lp.From.Name, lp.To.Name, len(pairCandidates))
 			}
 
 			if existingIdx >= 0 {
@@ -408,11 +450,18 @@ func (m *Manager) simulateApply(cfg *config.Config, patch *config.ConfigPatch) (
 					return nil, nil, err
 				}
 				if len(diffs) > 0 {
+					fromIface := cfg.Links[existingIdx].From.Interface
+					toIface := cfg.Links[existingIdx].To.Interface
+					if strings.EqualFold(cfg.Links[existingIdx].From.Name, lp.To.Name) && strings.EqualFold(cfg.Links[existingIdx].To.Name, lp.From.Name) {
+						fromIface, toIface = toIface, fromIface
+					}
 					result.Links = append(result.Links, ApplyLinkDiff{
-						From:    lp.From.Name,
-						To:      lp.To.Name,
-						Action:  "update",
-						Changes: diffs,
+						From:          lp.From.Name,
+						To:            lp.To.Name,
+						FromInterface: fromIface,
+						ToInterface:   toIface,
+						Action:        "update",
+						Changes:       diffs,
 					})
 					result.Summary.ModifiedLinks++
 					result.Summary.TotalChanges += len(diffs)
@@ -439,11 +488,18 @@ func (m *Manager) simulateApply(cfg *config.Config, patch *config.ConfigPatch) (
 					return nil, nil, err
 				}
 				cfg.Links = append(cfg.Links, *newLink)
+				fromIface := newLink.From.Interface
+				toIface := newLink.To.Interface
+				if strings.EqualFold(newLink.From.Name, lp.To.Name) && strings.EqualFold(newLink.To.Name, lp.From.Name) {
+					fromIface, toIface = toIface, fromIface
+				}
 				result.Links = append(result.Links, ApplyLinkDiff{
-					From:    lp.From.Name,
-					To:      lp.To.Name,
-					Action:  "create",
-					Changes: diffs,
+					From:          lp.From.Name,
+					To:            lp.To.Name,
+					FromInterface: fromIface,
+					ToInterface:   toIface,
+					Action:        "create",
+					Changes:       diffs,
 				})
 				result.Summary.AddedLinks++
 				result.Summary.TotalChanges += len(diffs)
@@ -1370,6 +1426,13 @@ func mergeLinkEnd(target *config.LinkEnd, patch *config.LinkEndPatch, prefix str
 		checkField("listen_port", target.ListenPort, *patch.ListenPort)
 		target.ListenPort = *patch.ListenPort
 	}
+	if patch.Tag != nil {
+		trimmed := strings.TrimSpace(*patch.Tag)
+		if trimmed != target.Tag {
+			checkField("tag", target.Tag, trimmed)
+			target.Tag = trimmed
+		}
+	}
 	if patch.Endpoint != nil && *patch.Endpoint != target.Endpoint {
 		checkField("endpoint", target.Endpoint, *patch.Endpoint)
 		target.Endpoint = *patch.Endpoint
@@ -1437,13 +1500,18 @@ func mergeLinkEnd(target *config.LinkEnd, patch *config.LinkEndPatch, prefix str
 }
 
 func createLinkFromPatch(patch config.LinkPatch, now time.Time) (*config.Link, []ApplyFieldDiff, error) {
+	patchFrom, patchTo := patch.From, patch.To
+	if strings.Compare(patchFrom.Name, patchTo.Name) > 0 {
+		patchFrom, patchTo = patchTo, patchFrom
+	}
+
 	link := config.Link{
 		ModifiedAt: now,
 		From: config.LinkEnd{
-			Name: patch.From.Name,
+			Name: patchFrom.Name,
 		},
 		To: config.LinkEnd{
-			Name: patch.To.Name,
+			Name: patchTo.Name,
 		},
 	}
 	if patch.Type != nil {
@@ -1474,8 +1542,8 @@ func createLinkFromPatch(patch config.LinkPatch, now time.Time) (*config.Link, [
 	}
 
 	var dummyDiffs []ApplyFieldDiff
-	mergeLinkEnd(&link.From, patch.From, "from", &dummyDiffs)
-	mergeLinkEnd(&link.To, patch.To, "to", &dummyDiffs)
+	mergeLinkEnd(&link.From, patchFrom, "from", &dummyDiffs)
+	mergeLinkEnd(&link.To, patchTo, "to", &dummyDiffs)
 
 	diffs := []ApplyFieldDiff{
 		{
@@ -2632,6 +2700,39 @@ func createSSHKeyRuleFromPatch(patch config.SSHKeyRulePatch, now time.Time) (*co
 }
 
 func (m *Manager) recomputeLinksAndEndpoints(cfg *config.Config, now time.Time) {
+	usedIfaces := make(map[string]map[string]bool)
+	usedPorts := make(map[string]map[int]bool)
+	markIface := func(nodeName, iface string) {
+		if nodeName == "" || iface == "" {
+			return
+		}
+		if usedIfaces[nodeName] == nil {
+			usedIfaces[nodeName] = make(map[string]bool)
+		}
+		usedIfaces[nodeName][iface] = true
+	}
+	markPort := func(nodeName string, port int) {
+		if nodeName == "" || port <= 0 {
+			return
+		}
+		if usedPorts[nodeName] == nil {
+			usedPorts[nodeName] = make(map[int]bool)
+		}
+		usedPorts[nodeName][port] = true
+	}
+	for i := range cfg.Links {
+		l := &cfg.Links[i]
+		if l.IsVirtual() {
+			continue
+		}
+		markIface(l.From.Name, l.From.Interface)
+		markIface(l.To.Name, l.To.Interface)
+		if !l.IsManual() {
+			markPort(l.From.Name, l.From.ListenPort)
+			markPort(l.To.Name, l.To.ListenPort)
+		}
+	}
+
 	for i := range cfg.Links {
 		l := &cfg.Links[i]
 		if l.IsVirtual() {
@@ -2643,36 +2744,139 @@ func (m *Manager) recomputeLinksAndEndpoints(cfg *config.Config, now time.Time) 
 			continue
 		}
 
-		if l.From.Interface == "" {
-			l.From.Interface = compiler.GetInterfaceName(toN.Name, toN.IsExternal)
+		if !l.IsManual() && (l.From.Interface == "" || l.To.Interface == "") {
+			for k := 0; ; k++ {
+				s := ""
+				if k > 0 {
+					s = fmt.Sprintf("%d", k)
+				}
+				candFrom := compiler.GetInterfaceNameWithSuffix(toN.Name, s, toN.IsExternal)
+				candTo := compiler.GetInterfaceNameWithSuffix(fromN.Name, s, fromN.IsExternal)
+				fromOK := l.From.Interface != "" || usedIfaces[fromN.Name] == nil || !usedIfaces[fromN.Name][candFrom]
+				toOK := l.To.Interface != "" || usedIfaces[toN.Name] == nil || !usedIfaces[toN.Name][candTo]
+				if fromOK && toOK {
+					if l.From.Interface == "" {
+						l.From.Interface = candFrom
+						markIface(fromN.Name, candFrom)
+					}
+					if l.To.Interface == "" {
+						l.To.Interface = candTo
+						markIface(toN.Name, candTo)
+					}
+					break
+				}
+			}
 		}
-		if l.To.Interface == "" {
-			l.To.Interface = compiler.GetInterfaceName(fromN.Name, fromN.IsExternal)
+
+		linkIndex := 0
+		if !l.IsManual() {
+			s := compiler.ExtractInterfaceSuffix(l.From.Interface, toN.Name, toN.IsExternal)
+			if s == "" {
+				s = compiler.ExtractInterfaceSuffix(l.To.Interface, fromN.Name, fromN.IsExternal)
+			}
+			if s != "" {
+				if idx, err := strconv.Atoi(s); err == nil && idx >= 0 {
+					linkIndex = idx
+				}
+			}
+
+			if l.From.ListenPort == 0 && !fromN.IsUnmanaged() {
+				baseFromPort := 51820
+				if toN.IP != "" {
+					baseFromPort = compiler.DerivePortFromIP(toN.IP)
+				} else if toN.IsClient {
+					baseFromPort = compiler.DerivePortFromIP(toN.Name)
+				}
+				port := baseFromPort + linkIndex
+				for usedPorts[fromN.Name] != nil && usedPorts[fromN.Name][port] && port < 65535 {
+					port++
+				}
+				l.From.ListenPort = port
+				markPort(fromN.Name, port)
+			}
+			if l.To.ListenPort == 0 && !toN.IsUnmanaged() {
+				baseToPort := 51820
+				if fromN.IP != "" {
+					baseToPort = compiler.DerivePortFromIP(fromN.IP)
+				} else if fromN.IsClient {
+					baseToPort = compiler.DerivePortFromIP(fromN.Name)
+				}
+				port := baseToPort + linkIndex
+				for usedPorts[toN.Name] != nil && usedPorts[toN.Name][port] && port < 65535 {
+					port++
+				}
+				l.To.ListenPort = port
+				markPort(toN.Name, port)
+			}
 		}
 
 		// Recompute IPv6 link local if empty
 		if l.From.Address == "" && fromN.IP != "" {
-			if addr, err := compiler.DeriveIPv6LinkLocal(fromN.IP); err == nil {
+			if addr, err := compiler.DeriveIPv6LinkLocal(fromN.IP, linkIndex); err == nil {
 				l.From.Address = addr
 			}
 		}
 		if l.To.Address == "" && toN.IP != "" {
-			if addr, err := compiler.DeriveIPv6LinkLocal(toN.IP); err == nil {
+			if addr, err := compiler.DeriveIPv6LinkLocal(toN.IP, linkIndex); err == nil {
 				l.To.Address = addr
 			}
 		}
 
+		// Recompute IPv4 link local if assign_ipv4 is enabled and address4 is empty
+		if l.AssignIPv4 && !l.IsManual() && (l.From.Address4 == "" || l.To.Address4 == "") {
+			fromMainIP := fromN.IP
+			if fromMainIP == "" {
+				fromMainIP = fromN.ExternalIP
+			}
+			toMainIP := toN.IP
+			if toMainIP == "" {
+				toMainIP = toN.ExternalIP
+			}
+			if fromMainIP != "" && toMainIP != "" {
+				usedAddr4 := make(map[string]bool)
+				for j := range cfg.Links {
+					if j == i {
+						continue
+					}
+					if cfg.Links[j].From.Address4 != "" {
+						usedAddr4[cfg.Links[j].From.Address4] = true
+					}
+					if cfg.Links[j].To.Address4 != "" {
+						usedAddr4[cfg.Links[j].To.Address4] = true
+					}
+				}
+				for attempt := linkIndex; attempt < linkIndex+1000; attempt++ {
+					if a1, a2, err := compiler.DeriveIPv4LinkLocal(fromMainIP, toMainIP, attempt); err == nil {
+						if !usedAddr4[a1] && !usedAddr4[a2] {
+							if l.From.Address4 == "" {
+								l.From.Address4 = a1
+							}
+							if l.To.Address4 == "" {
+								l.To.Address4 = a2
+							}
+							break
+						}
+					} else {
+						break
+					}
+				}
+			}
+		}
+
 		// Endpoint resolution
-		fromEP, _, _ := compiler.ResolvePeerEndpointWithEntrypoint(fromN, toN, nil, l.To.ListenPort)
-		toEP, _, _ := compiler.ResolvePeerEndpointWithEntrypoint(toN, fromN, nil, l.From.ListenPort)
-		if l.From.Endpoint == "" || fromEP != "" {
+		fromEP, _, _ := compiler.ResolvePeerEndpointWithTag(fromN, toN, l.To.Tag, nil, l.To.ListenPort)
+		toEP, _, _ := compiler.ResolvePeerEndpointWithTag(toN, fromN, l.From.Tag, nil, l.From.ListenPort)
+		if l.From.Endpoint == "" || fromEP != "" || l.To.Tag != "" {
 			l.From.Endpoint = fromEP
 		}
-		if l.To.Endpoint == "" || toEP != "" {
+		if l.To.Endpoint == "" || toEP != "" || l.From.Tag != "" {
 			l.To.Endpoint = toEP
 		}
 		if fromEP != "" && !fromN.IsExternal && l.From.PersistentKeepalive == 0 {
 			l.From.PersistentKeepalive = 25
+		}
+		if toEP != "" && !toN.IsExternal && l.To.PersistentKeepalive == 0 {
+			l.To.PersistentKeepalive = 25
 		}
 		if !l.IsManual() {
 			l.From.ResolvedEndpoint = compiler.ResolveLinkEndpoint(fromN, toN, &l.From, &l.To)
@@ -2683,14 +2887,17 @@ func (m *Manager) recomputeLinksAndEndpoints(cfg *config.Config, now time.Time) 
 
 func validateMeshIntegrity(cfg *config.Config) error {
 	seenNames := make(map[string]bool)
+	nodeByLower := make(map[string]*config.Node)
 	seenIP6 := make(map[string]string)
 
-	for _, n := range cfg.Nodes {
+	for i := range cfg.Nodes {
+		n := &cfg.Nodes[i]
 		lowerName := strings.ToLower(n.Name)
 		if seenNames[lowerName] {
 			return fmt.Errorf("duplicate node name '%s'", n.Name)
 		}
 		seenNames[lowerName] = true
+		nodeByLower[lowerName] = n
 
 		if n.IP6 != "" && !n.IsExternal {
 			cleanIP6 := strings.ToLower(strings.TrimSpace(n.IP6))
@@ -2704,12 +2911,83 @@ func validateMeshIntegrity(cfg *config.Config) error {
 		}
 	}
 
+	type nodeIfaceKey struct {
+		node  string
+		iface string
+	}
+	type pairIfaceKey struct {
+		pair  string
+		node  string
+		iface string
+	}
+	type nodePortKey struct {
+		node string
+		port int
+	}
+	seenWgIfaces := make(map[nodeIfaceKey]bool)
+	seenAllIfaces := make(map[nodeIfaceKey]bool)
+	seenManualPairIfaces := make(map[pairIfaceKey]bool)
+	seenWgPorts := make(map[nodePortKey]bool)
+
 	for _, l := range cfg.Links {
-		if !seenNames[strings.ToLower(l.From.Name)] {
+		fromLower := strings.ToLower(l.From.Name)
+		toLower := strings.ToLower(l.To.Name)
+		if !seenNames[fromLower] {
 			return fmt.Errorf("link endpoint node '%s' does not exist in nodes", l.From.Name)
 		}
-		if !seenNames[strings.ToLower(l.To.Name)] {
+		if !seenNames[toLower] {
 			return fmt.Errorf("link endpoint node '%s' does not exist in nodes", l.To.Name)
+		}
+		if l.IsVirtual() {
+			continue
+		}
+
+		pairKey := fromLower + "<->" + toLower
+		if fromLower > toLower {
+			pairKey = toLower + "<->" + fromLower
+		}
+
+		checkEnd := func(nodeLower string, end config.LinkEnd) error {
+			n := nodeByLower[nodeLower]
+			if n == nil || n.IsExternal {
+				return nil
+			}
+			iface := strings.TrimSpace(end.Interface)
+			if iface != "" {
+				ik := nodeIfaceKey{node: nodeLower, iface: iface}
+				if l.IsManual() {
+					if seenWgIfaces[ik] {
+						return fmt.Errorf("duplicate interface '%s' on node '%s'", iface, end.Name)
+					}
+					pk := pairIfaceKey{pair: pairKey, node: nodeLower, iface: iface}
+					if seenManualPairIfaces[pk] {
+						return fmt.Errorf("duplicate interface '%s' on node '%s'", iface, end.Name)
+					}
+					seenManualPairIfaces[pk] = true
+					seenAllIfaces[ik] = true
+				} else {
+					if seenAllIfaces[ik] {
+						return fmt.Errorf("duplicate interface '%s' on node '%s'", iface, end.Name)
+					}
+					seenWgIfaces[ik] = true
+					seenAllIfaces[ik] = true
+				}
+			}
+			if !l.IsManual() && !l.Disabled && !n.IsUnmanaged() && end.ListenPort > 0 {
+				pk := nodePortKey{node: nodeLower, port: end.ListenPort}
+				if seenWgPorts[pk] {
+					return fmt.Errorf("duplicate listen_port %d on node '%s'", end.ListenPort, end.Name)
+				}
+				seenWgPorts[pk] = true
+			}
+			return nil
+		}
+
+		if err := checkEnd(fromLower, l.From); err != nil {
+			return err
+		}
+		if err := checkEnd(toLower, l.To); err != nil {
+			return err
 		}
 	}
 

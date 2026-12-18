@@ -28,6 +28,32 @@ func TestDeriveIPv6LinkLocal(t *testing.T) {
 	if addrOnly != "fe80::c0a8:640a" {
 		t.Fatalf("Expected fe80::c0a8:640a, got %s", addrOnly)
 	}
+
+	// Test linkIndex encoding in upper IID bits (must not collide with adjacent IPv4 nodes)
+	addrIdx1, err := DeriveIPv6LinkLocal("192.168.100.10", 1)
+	if err != nil {
+		t.Fatalf("DeriveIPv6LinkLocal(idx=1) failed: %v", err)
+	}
+	if addrIdx1 != "fe80::1:c0a8:640a/64" {
+		t.Fatalf("Expected fe80::1:c0a8:640a/64, got %s", addrIdx1)
+	}
+
+	addrIdx2, err := DeriveIPv6LinkLocalAddressOnly("192.168.100.10", 2)
+	if err != nil {
+		t.Fatalf("DeriveIPv6LinkLocalAddressOnly(idx=2) failed: %v", err)
+	}
+	if addrIdx2 != "fe80::2:c0a8:640a" {
+		t.Fatalf("Expected fe80::2:c0a8:640a, got %s", addrIdx2)
+	}
+
+	// Ensure adjacent node IPv4 (.11, idx=0) never collides with (.10, idx=1)
+	adjacentNodeAddr, err := DeriveIPv6LinkLocal("192.168.100.11")
+	if err != nil {
+		t.Fatalf("DeriveIPv6LinkLocal(adjacent) failed: %v", err)
+	}
+	if adjacentNodeAddr == addrIdx1 {
+		t.Fatalf("Expected adjacent node address %s to differ from linkIndex=1 address %s", adjacentNodeAddr, addrIdx1)
+	}
 }
 
 func TestDerivePortFromIP(t *testing.T) {
@@ -1046,3 +1072,59 @@ func TestBirdConfigWithAssignIPv4_UsesIPv6Exclusively(t *testing.T) {
 		t.Errorf("BIRD peering should never use 169.254.X.X, got:\n%s", conf)
 	}
 }
+
+func TestResolvePeerEndpointWithTag(t *testing.T) {
+	nodeA := &config.Node{
+		Name: "node-a",
+		IP:   "172.20.1.10",
+		Entrypoints: []config.Entrypoint{
+			{IP: "1.1.1.1", Tags: []string{"cn2"}},
+			{IP: "1.1.1.2", Tags: []string{"cmi"}},
+		},
+	}
+	nodeB := &config.Node{
+		Name: "node-b",
+		IP:   "172.20.1.11",
+		Entrypoints: []config.Entrypoint{
+			{IP: "2.2.2.1", Tags: []string{"cn2"}},
+			{IP: "2.2.2.2", Tags: []string{"cmi"}},
+			{IP: "2.2.2.3", Tags: []string{"cmi"}},
+			{IP: "", Tags: []string{"nat"}},
+		},
+	}
+
+	// Default built-in tag matching picks cn2 (first matching tag between nodeA and nodeB)
+	epDefault, _, _ := ResolvePeerEndpointWithTag(nodeA, nodeB, "", nil, 51820)
+	if epDefault != "2.2.2.1:51820" {
+		t.Fatalf("expected default match 2.2.2.1:51820, got %s", epDefault)
+	}
+
+	// Pinned tag "CMI" (case-insensitive) picks the FIRST entrypoint with tag "cmi" (2.2.2.2), bypassing built-in matching
+	epPinned, _, selectedEP := ResolvePeerEndpointWithTag(nodeA, nodeB, "CMI", nil, 51821)
+	if epPinned != "2.2.2.2:51821" {
+		t.Fatalf("expected pinned tag endpoint 2.2.2.2:51821, got %s", epPinned)
+	}
+	if selectedEP == nil || selectedEP.IP != "2.2.2.2" {
+		t.Fatalf("expected selectedEP 2.2.2.2, got %+v", selectedEP)
+	}
+
+	// Pinned tag matching a "none" entrypoint returns empty string (no fallback)
+	epNat, _, _ := ResolvePeerEndpointWithTag(nodeA, nodeB, "nat", nil, 51822)
+	if epNat != "" {
+		t.Fatalf("expected empty endpoint for none entrypoint tag, got %s", epNat)
+	}
+
+	// Pinned tag with no matching entrypoint returns empty string (does NOT fall back to built-in matching)
+	epMissing, _, _ := ResolvePeerEndpointWithTag(nodeA, nodeB, "nonexistent", nil, 51823)
+	if epMissing != "" {
+		t.Fatalf("expected empty endpoint for unmatched pinned tag, got %s", epMissing)
+	}
+
+	// ResolveUnderlyingLinkEndpoint honors peerEnd.Tag when selfEnd.Endpoint is empty
+	fromEnd := &config.LinkEnd{Name: "node-a", ListenPort: 51820}
+	toEnd := &config.LinkEnd{Name: "node-b", ListenPort: 51821, Tag: "cmi"}
+	if got := ResolveUnderlyingLinkEndpoint(nodeA, nodeB, fromEnd, toEnd); got != "2.2.2.2:51821" {
+		t.Fatalf("expected ResolveUnderlyingLinkEndpoint to use toEnd.Tag -> 2.2.2.2:51821, got %s", got)
+	}
+}
+

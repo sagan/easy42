@@ -11,8 +11,28 @@ export interface ResolvedPeerEndpoint {
  * 1. Find a pair of entrypoints between nodeFrom and nodeTo that share a tag (case-insensitive).
  * 2. Fallback to the first non-none (non-empty IP) entrypoint of nodeTo.
  */
-export function resolvePeerEntrypoint(nodeFrom?: Node | null, nodeTo?: Node | null): ResolvedPeerEndpoint {
+export function resolvePeerEntrypoint(
+  nodeFrom?: Node | null,
+  nodeTo?: Node | null,
+  toTag?: string,
+): ResolvedPeerEndpoint {
   if (!nodeTo || !nodeTo.entrypoints || nodeTo.entrypoints.length === 0) {
+    return {};
+  }
+
+  const pinnedTag = (toTag || "").trim().toLowerCase();
+  if (pinnedTag) {
+    for (const epTo of nodeTo.entrypoints) {
+      if (!epTo.tags) continue;
+      for (const tagTo of epTo.tags) {
+        if (tagTo.trim().toLowerCase() === pinnedTag) {
+          if (epTo.ip && epTo.ip.trim() !== "") {
+            return { entrypoint: epTo, matchedTag: tagTo.trim() };
+          }
+          return {};
+        }
+      }
+    }
     return {};
   }
 

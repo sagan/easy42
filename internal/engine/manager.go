@@ -637,14 +637,42 @@ func (m *Manager) UpdateNode(name string, updated config.Node, expectedUpdatedAt
 	}
 
 	if updated.IP != oldNode.IP {
-		if newAddr, err := compiler.DeriveIPv6LinkLocal(updated.IP); err == nil {
+		if _, err := compiler.DeriveIPv6LinkLocal(updated.IP); err == nil {
 			for i := range cfg.Links {
-				if cfg.Links[i].From.Name == updated.Name {
-					cfg.Links[i].From.Address = newAddr
-					cfg.Links[i].ModifiedAt = now
+				if cfg.Links[i].IsManual() || cfg.Links[i].IsVirtual() {
+					continue
 				}
-				if cfg.Links[i].To.Name == updated.Name {
-					cfg.Links[i].To.Address = newAddr
+				isFrom := cfg.Links[i].From.Name == updated.Name
+				isTo := cfg.Links[i].To.Name == updated.Name
+				if !isFrom && !isTo {
+					continue
+				}
+				otherName := cfg.Links[i].To.Name
+				if isTo {
+					otherName = cfg.Links[i].From.Name
+				}
+				var otherNode *config.Node
+				for j := range cfg.Nodes {
+					if cfg.Nodes[j].Name == otherName {
+						otherNode = &cfg.Nodes[j]
+						break
+					}
+				}
+				if (otherNode != nil && otherNode.IsClient) || updated.IsClient {
+					continue
+				}
+				s := compiler.ExtractInterfaceSuffix(cfg.Links[i].From.Interface, cfg.Links[i].To.Name, isFrom && otherNode != nil && otherNode.IsExternal || isTo && updated.IsExternal)
+				if s == "" {
+					s = compiler.ExtractInterfaceSuffix(cfg.Links[i].To.Interface, cfg.Links[i].From.Name, isTo && otherNode != nil && otherNode.IsExternal || isFrom && updated.IsExternal)
+				}
+				linkIdx := compiler.LinkIndexFromSuffix(s)
+				if newAddr, err := compiler.DeriveIPv6LinkLocal(updated.IP, linkIdx); err == nil {
+					if isFrom {
+						cfg.Links[i].From.Address = newAddr
+					}
+					if isTo {
+						cfg.Links[i].To.Address = newAddr
+					}
 					cfg.Links[i].ModifiedAt = now
 				}
 			}
@@ -813,8 +841,8 @@ func (m *Manager) UpdateNode(name string, updated config.Node, expectedUpdatedAt
 				}
 			}
 			if fromN != nil && toN != nil {
-				fromEP, _, _ := compiler.ResolvePeerEndpointWithEntrypoint(fromN, toN, nil, cfg.Links[i].To.ListenPort)
-				toEP, _, _ := compiler.ResolvePeerEndpointWithEntrypoint(toN, fromN, nil, cfg.Links[i].From.ListenPort)
+				fromEP, _, _ := compiler.ResolvePeerEndpointWithTag(fromN, toN, cfg.Links[i].To.Tag, nil, cfg.Links[i].To.ListenPort)
+				toEP, _, _ := compiler.ResolvePeerEndpointWithTag(toN, fromN, cfg.Links[i].From.Tag, nil, cfg.Links[i].From.ListenPort)
 				cfg.Links[i].From.Endpoint = fromEP
 				cfg.Links[i].To.Endpoint = toEP
 				if fromEP != "" && !fromN.IsExternal {
@@ -1063,8 +1091,8 @@ func (m *Manager) RenameNode(oldName, newName string, expectedUpdatedAt ...*time
 				}
 			}
 			if fromN != nil && toN != nil {
-				fromEP, _, _ := compiler.ResolvePeerEndpointWithEntrypoint(fromN, toN, nil, cfg.Links[i].To.ListenPort)
-				toEP, _, _ := compiler.ResolvePeerEndpointWithEntrypoint(toN, fromN, nil, cfg.Links[i].From.ListenPort)
+				fromEP, _, _ := compiler.ResolvePeerEndpointWithTag(fromN, toN, cfg.Links[i].To.Tag, nil, cfg.Links[i].To.ListenPort)
+				toEP, _, _ := compiler.ResolvePeerEndpointWithTag(toN, fromN, cfg.Links[i].From.Tag, nil, cfg.Links[i].From.ListenPort)
 				cfg.Links[i].From.Endpoint = fromEP
 				cfg.Links[i].To.Endpoint = toEP
 				if fromEP != "" && !fromN.IsExternal {
@@ -1466,20 +1494,6 @@ func (m *Manager) buildLink(cfg *config.Config, n1, n2 *config.Node, listenPort1
 				}
 			}
 		}
-	} else {
-		if fromAddr == "" && fromNode.IP != "" {
-			fromAddr, _ = compiler.DeriveIPv6LinkLocal(fromNode.IP)
-		}
-		if fromAddr == "" {
-			fromAddr = "fe80::1/64"
-		}
-
-		if toAddr == "" && toNode.IP != "" {
-			toAddr, _ = compiler.DeriveIPv6LinkLocal(toNode.IP)
-		}
-		if toAddr == "" {
-			toAddr = "fe80::2/64"
-		}
 	}
 
 	usedIfacesFrom := make(map[string]bool)
@@ -1494,7 +1508,7 @@ func (m *Manager) buildLink(cfg *config.Config, n1, n2 *config.Node, listenPort1
 			}
 		}
 		if l.To.Name == fromNode.Name {
-			usedIfacesTo[l.To.Interface] = true
+			usedIfacesFrom[l.To.Interface] = true
 			if !l.IsManual() && !l.IsVirtual() {
 				wgIfacesFrom[l.To.Interface] = true
 			}
@@ -1537,6 +1551,22 @@ func (m *Manager) buildLink(cfg *config.Config, n1, n2 *config.Node, listenPort1
 		}
 		if toIface == "" {
 			toIface = candToIface
+		}
+	}
+
+	if !isManual && !isVirtual && !fromNode.IsClient && !toNode.IsClient {
+		if fromAddr == "" && fromNode.IP != "" {
+			fromAddr, _ = compiler.DeriveIPv6LinkLocal(fromNode.IP, linkIndex)
+		}
+		if fromAddr == "" {
+			fromAddr = fmt.Sprintf("fe80::%x/64", 1+linkIndex*2)
+		}
+
+		if toAddr == "" && toNode.IP != "" {
+			toAddr, _ = compiler.DeriveIPv6LinkLocal(toNode.IP, linkIndex)
+		}
+		if toAddr == "" {
+			toAddr = fmt.Sprintf("fe80::%x/64", 2+linkIndex*2)
 		}
 	}
 
@@ -1583,6 +1613,21 @@ func (m *Manager) buildLink(cfg *config.Config, n1, n2 *config.Node, listenPort1
 	fromKeepalive := 0
 	toKeepalive := 0
 	var epTo, epFrom *config.Entrypoint
+
+	fromTag := ""
+	toTag := ""
+	if customFromEnd != nil {
+		fromTag = strings.TrimSpace(customFromEnd.Tag)
+		if fromTag == "__CLEAR__" || fromTag == "<clear>" {
+			fromTag = ""
+		}
+	}
+	if customToEnd != nil {
+		toTag = strings.TrimSpace(customToEnd.Tag)
+		if toTag == "__CLEAR__" || toTag == "<clear>" {
+			toTag = ""
+		}
+	}
 
 	if isManual || isVirtual {
 		if customFromEnd != nil {
@@ -1637,18 +1682,14 @@ func (m *Manager) buildLink(cfg *config.Config, n1, n2 *config.Node, listenPort1
 		}
 		if fromPort == 0 && !fromNode.IsUnmanaged() {
 			fromPort = baseFromPort + linkIndex
-			if toNode.IsClient {
-				for isPortUsedOnNode(fromNode.Name, fromPort) {
-					fromPort++
-				}
+			for isPortUsedOnNode(fromNode.Name, fromPort) && fromPort < 65535 {
+				fromPort++
 			}
 		}
 		if toPort == 0 && !toNode.IsUnmanaged() {
 			toPort = baseToPort + linkIndex
-			if fromNode.IsClient {
-				for isPortUsedOnNode(toNode.Name, toPort) {
-					toPort++
-				}
+			for isPortUsedOnNode(toNode.Name, toPort) && toPort < 65535 {
+				toPort++
 			}
 		}
 
@@ -1661,25 +1702,25 @@ func (m *Manager) buildLink(cfg *config.Config, n1, n2 *config.Node, listenPort1
 
 		if fromNode.IsUnmanaged() {
 			// fromNode is unmanaged (external or client), connecting to toNode (managed internal)
-			fromEP, _, epTo = compiler.ResolvePeerEndpointWithEntrypoint(fromNode, toNode, nil, toPort)
+			fromEP, _, epTo = compiler.ResolvePeerEndpointWithTag(fromNode, toNode, toTag, nil, toPort)
 			if toEP == "" {
-				toEP, _, epFrom = compiler.ResolvePeerEndpointWithEntrypoint(toNode, fromNode, nil, fromPort)
+				toEP, _, epFrom = compiler.ResolvePeerEndpointWithTag(toNode, fromNode, fromTag, nil, fromPort)
 			}
 			if toEP == "" && customFromEnd != nil && customFromEnd.Endpoint != "" && customFromEnd.Endpoint != fromEP {
 				toEP = customFromEnd.Endpoint
 			}
 		} else if toNode.IsUnmanaged() {
 			// toNode is unmanaged (external or client), connecting to fromNode (managed internal)
-			toEP, _, epFrom = compiler.ResolvePeerEndpointWithEntrypoint(toNode, fromNode, nil, fromPort)
+			toEP, _, epFrom = compiler.ResolvePeerEndpointWithTag(toNode, fromNode, fromTag, nil, fromPort)
 			if fromEP == "" {
-				fromEP, _, epTo = compiler.ResolvePeerEndpointWithEntrypoint(fromNode, toNode, nil, toPort)
+				fromEP, _, epTo = compiler.ResolvePeerEndpointWithTag(fromNode, toNode, toTag, nil, toPort)
 			}
 			if fromEP == "" && customToEnd != nil && customToEnd.Endpoint != "" && customToEnd.Endpoint != toEP {
 				fromEP = customToEnd.Endpoint
 			}
 		} else {
-			fromEP, _, epTo = compiler.ResolvePeerEndpointWithEntrypoint(fromNode, toNode, nil, toPort)
-			toEP, _, epFrom = compiler.ResolvePeerEndpointWithEntrypoint(toNode, fromNode, nil, fromPort)
+			fromEP, _, epTo = compiler.ResolvePeerEndpointWithTag(fromNode, toNode, toTag, nil, toPort)
+			toEP, _, epFrom = compiler.ResolvePeerEndpointWithTag(toNode, fromNode, fromTag, nil, fromPort)
 		}
 
 		if fromEP != "" && !fromNode.IsExternal {
@@ -1867,9 +1908,25 @@ func (m *Manager) buildLink(cfg *config.Config, n1, n2 *config.Node, listenPort1
 			toMainIP = toNode.Name
 		}
 		if fromMainIP != "" && toMainIP != "" {
-			if a1, a2, err := compiler.DeriveIPv4LinkLocal(fromMainIP, toMainIP, linkIndex); err == nil {
-				fromAddr4 = a1
-				toAddr4 = a2
+			usedAddr4 := make(map[string]bool)
+			for _, l := range cfg.Links {
+				if l.From.Address4 != "" {
+					usedAddr4[l.From.Address4] = true
+				}
+				if l.To.Address4 != "" {
+					usedAddr4[l.To.Address4] = true
+				}
+			}
+			for attempt := linkIndex; attempt < linkIndex+1000; attempt++ {
+				if a1, a2, err := compiler.DeriveIPv4LinkLocal(fromMainIP, toMainIP, attempt); err == nil {
+					if !usedAddr4[a1] && !usedAddr4[a2] {
+						fromAddr4 = a1
+						toAddr4 = a2
+						break
+					}
+				} else {
+					break
+				}
 			}
 		}
 		if fromNode.IsClient && fromNode.ClientAdvertiseMainIP && config.CleanCIDR(fromNode.IP) != "" {
@@ -1901,6 +1958,7 @@ func (m *Manager) buildLink(cfg *config.Config, n1, n2 *config.Node, listenPort1
 			Address4:            fromAddr4,
 			NeighborAddress:     fromNeighborAddr,
 			ListenPort:          fromPort,
+			Tag:                 fromTag,
 			Endpoint:            fromEP,
 			PrivateKey:          encPrivFrom,
 			PublicKey:           pubKeyFrom,
@@ -1925,6 +1983,7 @@ func (m *Manager) buildLink(cfg *config.Config, n1, n2 *config.Node, listenPort1
 			Address4:            toAddr4,
 			NeighborAddress:     toNeighborAddr,
 			ListenPort:          toPort,
+			Tag:                 toTag,
 			Endpoint:            toEP,
 			PrivateKey:          encPrivTo,
 			PublicKey:           pubKeyTo,
@@ -2261,8 +2320,8 @@ func (m *Manager) UpdateLinkWithCAS(node1Name, node2Name string, listenPort1, li
 	isExternalLink := fromNode.IsExternal || toNode.IsExternal
 	if !isExternalLink {
 		// Re-resolve endpoints and keepalives with updated ports
-		fromEP, _, _ := compiler.ResolvePeerEndpointWithEntrypoint(fromNode, toNode, nil, link.To.ListenPort)
-		toEP, _, _ := compiler.ResolvePeerEndpointWithEntrypoint(toNode, fromNode, nil, link.From.ListenPort)
+		fromEP, _, _ := compiler.ResolvePeerEndpointWithTag(fromNode, toNode, link.To.Tag, nil, link.To.ListenPort)
+		toEP, _, _ := compiler.ResolvePeerEndpointWithTag(toNode, fromNode, link.From.Tag, nil, link.From.ListenPort)
 		link.From.Endpoint = fromEP
 		link.To.Endpoint = toEP
 		if fromEP != "" {
@@ -2276,12 +2335,12 @@ func (m *Manager) UpdateLinkWithCAS(node1Name, node2Name string, listenPort1, li
 			link.To.PersistentKeepalive = 0
 		}
 	} else if toNode.IsExternal {
-		toEP, _, _ := compiler.ResolvePeerEndpointWithEntrypoint(toNode, fromNode, nil, link.From.ListenPort)
+		toEP, _, _ := compiler.ResolvePeerEndpointWithTag(toNode, fromNode, link.From.Tag, nil, link.From.ListenPort)
 		if toEP != "" {
 			link.To.Endpoint = toEP
 		}
 	} else if fromNode.IsExternal {
-		fromEP, _, _ := compiler.ResolvePeerEndpointWithEntrypoint(fromNode, toNode, nil, link.To.ListenPort)
+		fromEP, _, _ := compiler.ResolvePeerEndpointWithTag(fromNode, toNode, link.To.Tag, nil, link.To.ListenPort)
 		if fromEP != "" {
 			link.From.Endpoint = fromEP
 		}
@@ -2400,6 +2459,13 @@ func (m *Manager) UpdateLinkWithAllOptionsCAS(node1Name, node2Name string, custo
 		if fromEnd.ListenPort > 0 {
 			link.From.ListenPort = fromEnd.ListenPort
 		}
+		if fromEnd.Tag != "" {
+			if fromEnd.Tag == "__CLEAR__" || fromEnd.Tag == "<clear>" {
+				link.From.Tag = ""
+			} else {
+				link.From.Tag = strings.TrimSpace(fromEnd.Tag)
+			}
+		}
 		if fromEnd.Address != "" {
 			link.From.Address = fromEnd.Address
 		}
@@ -2472,6 +2538,13 @@ func (m *Manager) UpdateLinkWithAllOptionsCAS(node1Name, node2Name string, custo
 		}
 		if toEnd.ListenPort > 0 {
 			link.To.ListenPort = toEnd.ListenPort
+		}
+		if toEnd.Tag != "" {
+			if toEnd.Tag == "__CLEAR__" || toEnd.Tag == "<clear>" {
+				link.To.Tag = ""
+			} else {
+				link.To.Tag = strings.TrimSpace(toEnd.Tag)
+			}
 		}
 		if toEnd.Address != "" {
 			link.To.Address = toEnd.Address
@@ -2713,8 +2786,8 @@ func (m *Manager) UpdateLinkWithAllOptionsCAS(node1Name, node2Name string, custo
 
 	isExternalLink := fromNode.IsExternal || toNode.IsExternal
 	if !isExternalLink && !link.IsManual() && !link.IsVirtual() {
-		fromEP, _, _ := compiler.ResolvePeerEndpointWithEntrypoint(fromNode, toNode, nil, link.To.ListenPort)
-		toEP, _, _ := compiler.ResolvePeerEndpointWithEntrypoint(toNode, fromNode, nil, link.From.ListenPort)
+		fromEP, _, _ := compiler.ResolvePeerEndpointWithTag(fromNode, toNode, link.To.Tag, nil, link.To.ListenPort)
+		toEP, _, _ := compiler.ResolvePeerEndpointWithTag(toNode, fromNode, link.From.Tag, nil, link.From.ListenPort)
 		link.From.Endpoint = fromEP
 		link.To.Endpoint = toEP
 		if fromEP != "" {
@@ -2736,12 +2809,12 @@ func (m *Manager) UpdateLinkWithAllOptionsCAS(node1Name, node2Name string, custo
 			link.To.PersistentKeepalive = 0
 		}
 	} else if toNode.IsExternal && !link.IsManual() && !link.IsVirtual() {
-		toEP, _, _ := compiler.ResolvePeerEndpointWithEntrypoint(toNode, fromNode, nil, link.From.ListenPort)
-		if toEP != "" {
+		toEP, _, _ := compiler.ResolvePeerEndpointWithTag(toNode, fromNode, link.From.Tag, nil, link.From.ListenPort)
+		if toEP != "" || link.From.Tag != "" {
 			link.To.Endpoint = toEP
 		}
 		if link.From.Endpoint == "" {
-			fromEP, _, _ := compiler.ResolvePeerEndpointWithEntrypoint(fromNode, toNode, nil, link.To.ListenPort)
+			fromEP, _, _ := compiler.ResolvePeerEndpointWithTag(fromNode, toNode, link.To.Tag, nil, link.To.ListenPort)
 			if fromEP != "" {
 				link.From.Endpoint = fromEP
 			}
@@ -2753,12 +2826,12 @@ func (m *Manager) UpdateLinkWithAllOptionsCAS(node1Name, node2Name string, custo
 			link.From.PersistentKeepalive = 25
 		}
 	} else if fromNode.IsExternal && !link.IsManual() && !link.IsVirtual() {
-		fromEP, _, _ := compiler.ResolvePeerEndpointWithEntrypoint(fromNode, toNode, nil, link.To.ListenPort)
-		if fromEP != "" {
+		fromEP, _, _ := compiler.ResolvePeerEndpointWithTag(fromNode, toNode, link.To.Tag, nil, link.To.ListenPort)
+		if fromEP != "" || link.To.Tag != "" {
 			link.From.Endpoint = fromEP
 		}
 		if link.To.Endpoint == "" {
-			toEP, _, _ := compiler.ResolvePeerEndpointWithEntrypoint(toNode, fromNode, nil, link.From.ListenPort)
+			toEP, _, _ := compiler.ResolvePeerEndpointWithTag(toNode, fromNode, link.From.Tag, nil, link.From.ListenPort)
 			if toEP != "" {
 				link.To.Endpoint = toEP
 			}

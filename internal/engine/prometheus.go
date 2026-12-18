@@ -477,6 +477,9 @@ func (e *PrometheusExporter) generateMetrics(startTime time.Time) []byte {
 			if isPeerConnected {
 				c.addSampleInt("wireguard_peer_connected", connLabels, 1)
 				if peerNode != "" {
+					if peer.InterfaceName != "" {
+						activeLinks[nodeName+":"+peer.InterfaceName+"->"+peerNode] = true
+					}
 					activeLinks[nodeName+"->"+peerNode] = true
 				}
 			} else {
@@ -554,8 +557,17 @@ func (e *PrometheusExporter) generateMetrics(startTime time.Time) []byte {
 			{"to_interface", l.To.Interface},
 		}
 
-		forwardActive := activeLinks[l.From.Name+"->"+l.To.Name]
-		reverseActive := activeLinks[l.To.Name+"->"+l.From.Name]
+		var forwardActive, reverseActive bool
+		if l.From.Interface != "" {
+			forwardActive = activeLinks[l.From.Name+":"+l.From.Interface+"->"+l.To.Name]
+		} else {
+			forwardActive = activeLinks[l.From.Name+"->"+l.To.Name]
+		}
+		if l.To.Interface != "" {
+			reverseActive = activeLinks[l.To.Name+":"+l.To.Interface+"->"+l.From.Name]
+		} else {
+			reverseActive = activeLinks[l.To.Name+"->"+l.From.Name]
+		}
 		if forwardActive || reverseActive {
 			c.addSampleInt("easy42_link_up", linkLabels, 1)
 		} else {

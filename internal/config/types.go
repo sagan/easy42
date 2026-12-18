@@ -540,6 +540,7 @@ type LinkEnd struct {
 	Address4            string `json:"address4,omitempty"`         // Optional IPv4 link-local address (e.g. 169.254.x.x/32)
 	NeighborAddress     string `json:"neighbor_address,omitempty"` // System-managed derivative of the peer's address; not manually editable
 	ListenPort          int    `json:"listen_port"`                // Local device wg listening port
+	Tag                 string `json:"tag,omitempty"`              // Optional entrypoint tag to pin this end's entrypoint IP (bypasses built-in tag matching)
 	Endpoint            string `json:"endpoint,omitempty"`         // External access endpoint (optional)
 	PrivateKey          string `json:"private_key,omitempty"`      // Encrypted base64 wireguard private key
 	PublicKey           string `json:"public_key"`                 // Wireguard public key

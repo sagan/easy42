@@ -51,6 +51,7 @@ func registerLinkTools(s *server.MCPServer, mgr *engine.Manager) {
 		mcp.WithOutputSchema[config.Link](),
 		mcp.WithString("from", mcp.Required(), mcp.Description("First node name")),
 		mcp.WithString("to", mcp.Required(), mcp.Description("Second node name")),
+		mcp.WithString("interface", mcp.Description("Optional specific interface name if multiple links exist between the two nodes")),
 	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		from, err := req.RequireString("from")
 		if err != nil {
@@ -60,13 +61,30 @@ func registerLinkTools(s *server.MCPServer, mgr *engine.Manager) {
 		if err != nil {
 			return errorResult(err)
 		}
+		iface := strings.TrimSpace(req.GetString("interface", ""))
 
 		links := mgr.GetLinks()
+		var matches []config.Link
 		for _, l := range links {
 			if (strings.EqualFold(l.From.Name, from) && strings.EqualFold(l.To.Name, to)) ||
 				(strings.EqualFold(l.From.Name, to) && strings.EqualFold(l.To.Name, from)) {
-				return jsonResult(l)
+				if iface != "" {
+					if l.From.Interface == iface || l.To.Interface == iface {
+						return jsonResult(l)
+					}
+					continue
+				}
+				matches = append(matches, l)
 			}
+		}
+		if len(matches) == 1 {
+			return jsonResult(matches[0])
+		}
+		if len(matches) > 1 {
+			return errorResult(fmt.Errorf("multiple links (%d) exist between %q and %q; specify 'interface' to select one", len(matches), from, to))
+		}
+		if iface != "" {
+			return errorResult(fmt.Errorf("link between %q and %q with interface %q not found", from, to, iface))
 		}
 		return errorResult(fmt.Errorf("link between %q and %q not found", from, to))
 	})
@@ -171,6 +189,7 @@ func registerLinkTools(s *server.MCPServer, mgr *engine.Manager) {
 		mcp.WithOutputSchema[LinkMutationOutput](),
 		mcp.WithString("from", mcp.Required(), mcp.Description("First node name")),
 		mcp.WithString("to", mcp.Required(), mcp.Description("Second node name")),
+		mcp.WithString("interface", mcp.Description("Optional specific interface name if multiple links exist between the two nodes")),
 		mcp.WithInteger("mtu", mcp.Description("MTU override")),
 		mcp.WithInteger("cost", mcp.Description("Routing cost metric")),
 		mcp.WithString("policy", mcp.Description("Network policy ID for routing")),
@@ -191,6 +210,7 @@ func registerLinkTools(s *server.MCPServer, mgr *engine.Manager) {
 			return errorResult(err)
 		}
 
+		iface := strings.TrimSpace(req.GetString("interface", ""))
 		mtu := req.GetInt("mtu", 0)
 		cost := req.GetInt("cost", 0)
 		policy := req.GetString("policy", "")
@@ -210,8 +230,56 @@ func registerLinkTools(s *server.MCPServer, mgr *engine.Manager) {
 			}
 		}
 
+		var targetLink *config.Link
+		var pairMatches []config.Link
+		for _, l := range mgr.GetLinks() {
+			if (strings.EqualFold(l.From.Name, from) && strings.EqualFold(l.To.Name, to)) ||
+				(strings.EqualFold(l.From.Name, to) && strings.EqualFold(l.To.Name, from)) {
+				if iface != "" {
+					if l.From.Interface == iface || l.To.Interface == iface {
+						copyLink := l
+						targetLink = &copyLink
+						break
+					}
+					continue
+				}
+				pairMatches = append(pairMatches, l)
+			}
+		}
+		if targetLink == nil {
+			if iface != "" {
+				return errorResult(fmt.Errorf("link between %q and %q with interface %q not found", from, to, iface))
+			}
+			if len(pairMatches) > 1 {
+				return errorResult(fmt.Errorf("multiple links (%d) exist between %q and %q; specify 'interface' to select one", len(pairMatches), from, to))
+			}
+			if len(pairMatches) == 1 {
+				copyLink := pairMatches[0]
+				targetLink = &copyLink
+			}
+		}
+
 		var fromEnd, toEnd *config.LinkEnd
-		if cost > 0 || policy != "" || mtu > 0 {
+		if targetLink != nil {
+			fCopy := targetLink.From
+			tCopy := targetLink.To
+			if cost > 0 {
+				fCopy.Cost = cost
+				tCopy.Cost = cost
+			}
+			if policy != "" {
+				fCopy.Policy = policy
+				tCopy.Policy = policy
+			}
+			if mtu > 0 {
+				fCopy.MTU = mtu
+				tCopy.MTU = mtu
+			}
+			from = targetLink.From.Name
+			to = targetLink.To.Name
+			fromEnd = &fCopy
+			toEnd = &tCopy
+		} else if cost > 0 || policy != "" || mtu > 0 {
 			fromEnd = &config.LinkEnd{Cost: cost, Policy: policy, MTU: mtu}
 			toEnd = &config.LinkEnd{Cost: cost, Policy: policy, MTU: mtu}
 		}

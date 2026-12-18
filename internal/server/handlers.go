@@ -670,6 +670,8 @@ type addLinkRequest struct {
 	ToAddPaths        string          `json:"to_add_paths,omitempty"`
 	FromNote          *string         `json:"from_note,omitempty"`
 	ToNote            *string         `json:"to_note,omitempty"`
+	FromTag           *string         `json:"from_tag,omitempty"`
+	ToTag             *string         `json:"to_tag,omitempty"`
 	Note              *string         `json:"note,omitempty"`
 	MTU               int             `json:"mtu,omitempty"`
 	Tags              []string        `json:"tags,omitempty"`
@@ -828,6 +830,27 @@ func (s *Server) handleAddLink(w http.ResponseWriter, r *http.Request) {
 		}
 		req.To.AddPaths = req.ToAddPaths
 	}
+	if req.FromTag != nil {
+		if req.From == nil {
+			req.From = &config.LinkEnd{}
+		}
+		if strings.TrimSpace(*req.FromTag) == "" {
+			req.From.Tag = "__CLEAR__"
+		} else {
+			req.From.Tag = strings.TrimSpace(*req.FromTag)
+		}
+	}
+	if req.ToTag != nil {
+		if req.To == nil {
+			req.To = &config.LinkEnd{}
+		}
+		if strings.TrimSpace(*req.ToTag) == "" {
+			req.To.Tag = "__CLEAR__"
+		} else {
+			req.To.Tag = strings.TrimSpace(*req.ToTag)
+		}
+	}
+
 	if req.FromNote != nil {
 		if req.From == nil {
 			req.From = &config.LinkEnd{}
@@ -880,7 +903,9 @@ func (s *Server) handleAddLink(w http.ResponseWriter, r *http.Request) {
 		}
 		link, err = s.mgr.AddLinkWithAllOptionsAndNote(fromNode, toNode, req.From, req.To, req.Tags, assignIPv4, disableBFD, linkNote, fromMTU, toMTU)
 		if err == nil && link != nil && disabled {
-			link, _ = s.mgr.UpdateLinkWithAllOptions(fromNode, toNode, req.From, req.To, req.Tags, req.AssignIPv4, req.DisableBFD, req.Note, &disabled)
+			fromCopy := link.From
+			toCopy := link.To
+			link, _ = s.mgr.UpdateLinkWithAllOptions(link.From.Name, link.To.Name, &fromCopy, &toCopy, req.Tags, req.AssignIPv4, req.DisableBFD, req.Note, &disabled)
 		}
 	} else {
 		link, err = s.mgr.AddLink(fromNode, toNode, req.FromPort, req.ToPort, req.Tags, fromMTU, toMTU)
@@ -952,6 +977,8 @@ type updateLinkRequest struct {
 	ToAddPaths        string          `json:"to_add_paths,omitempty"`
 	FromNote          *string         `json:"from_note,omitempty"`
 	ToNote            *string         `json:"to_note,omitempty"`
+	FromTag           *string         `json:"from_tag,omitempty"`
+	ToTag             *string         `json:"to_tag,omitempty"`
 	Note              *string         `json:"note,omitempty"`
 	MTU               int             `json:"mtu,omitempty"`
 	Tags              []string        `json:"tags,omitempty"`
@@ -1137,6 +1164,27 @@ func (s *Server) handleUpdateLink(w http.ResponseWriter, r *http.Request) {
 		}
 		req.To.AddPaths = req.ToAddPaths
 	}
+	if req.FromTag != nil {
+		if req.From == nil {
+			req.From = &config.LinkEnd{}
+		}
+		if strings.TrimSpace(*req.FromTag) == "" {
+			req.From.Tag = "__CLEAR__"
+		} else {
+			req.From.Tag = strings.TrimSpace(*req.FromTag)
+		}
+	}
+	if req.ToTag != nil {
+		if req.To == nil {
+			req.To = &config.LinkEnd{}
+		}
+		if strings.TrimSpace(*req.ToTag) == "" {
+			req.To.Tag = "__CLEAR__"
+		} else {
+			req.To.Tag = strings.TrimSpace(*req.ToTag)
+		}
+	}
+
 	if req.FromNote != nil {
 		if req.From == nil {
 			req.From = &config.LinkEnd{}

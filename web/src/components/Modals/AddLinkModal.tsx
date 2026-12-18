@@ -85,6 +85,8 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
   const [toNodeName, setToNodeName] = useState(initialTo);
   const [fromPort, setFromPort] = useState<number>(0);
   const [toPort, setToPort] = useState<number>(0);
+  const [fromTag, setFromTag] = useState<string>("");
+  const [toTag, setToTag] = useState<string>("");
   const [fromMtu, setFromMtu] = useState<number>(1420);
   const [toMtu, setToMtu] = useState<number>(1420);
   const [fromUseIp, setFromUseIp] = useState<boolean>(false);
@@ -152,6 +154,8 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
     toNodeName,
     fromPort,
     toPort,
+    fromTag,
+    toTag,
     fromMtu,
     toMtu,
     fromUseIp,
@@ -236,17 +240,38 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
     typeof remotePort === "number" ? remotePort : Number(remotePort),
   );
 
-  // Derive interface suffix and port offset for new link
-  const existingLinksBetween = (links || []).filter(
-    (l) =>
-      (l.from.name === fromNodeName && l.to.name === toNodeName) ||
-      (l.from.name === toNodeName && l.to.name === fromNodeName),
-  );
-  const linkSuffix = linkToEdit ? "" : existingLinksBetween.length > 0 ? `${existingLinksBetween.length}` : "";
-  const linkPortOffset = linkToEdit ? 0 : existingLinksBetween.length;
+  // Derive interface suffix and port offset for new link (matching backend buildLink logic)
+  const effectiveLinks = links && links.length > 0 ? links : [];
+  const nextLinkIndex = (() => {
+    if (linkToEdit || !fromNode || !toNode) return 0;
+    const usedFrom = new Set<string>();
+    const usedTo = new Set<string>();
+    for (const l of effectiveLinks) {
+      if (l.from.name === fromNode.name && l.from.interface) usedFrom.add(l.from.interface);
+      if (l.to.name === fromNode.name && l.to.interface) usedFrom.add(l.to.interface);
+      if (l.from.name === toNode.name && l.from.interface) usedTo.add(l.from.interface);
+      if (l.to.name === toNode.name && l.to.interface) usedTo.add(l.to.interface);
+    }
+    for (let k = 0; k < 100; k++) {
+      const s = k > 0 ? `${k}` : "";
+      const candFrom = getInterfaceNameWithSuffix(toNode.name, s, toNode.is_external);
+      const candTo = getInterfaceNameWithSuffix(fromNode.name, s, fromNode.is_external);
+      if (!usedFrom.has(candFrom) && !usedTo.has(candTo)) {
+        return k;
+      }
+    }
+    return effectiveLinks.filter(
+      (l) =>
+        (l.from.name === fromNodeName && l.to.name === toNodeName) ||
+        (l.from.name === toNodeName && l.to.name === fromNodeName),
+    ).length;
+  })();
+  const linkSuffix = linkToEdit ? "" : nextLinkIndex > 0 ? `${nextLinkIndex}` : "";
+  const linkPortOffset = linkToEdit ? 0 : nextLinkIndex;
 
   const managedListenPort = (managedNode === fromNode ? fromPort : toPort) || 10000 + linkPortOffset;
-  const { entrypoint: managedEP } = resolvePeerEntrypoint(externalNode, managedNode);
+  const managedTag = managedNode === fromNode ? fromTag : toTag;
+  const { entrypoint: managedEP } = resolvePeerEntrypoint(externalNode, managedNode, managedTag);
   const managedPeerEndpoint = formatEndpoint(managedEP?.ip || managedNode?.host, managedListenPort);
 
   useEffect(() => {
@@ -278,6 +303,8 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
       setToNodeName(linkToEdit.to.name);
       setFromPort(linkToEdit.from.listen_port);
       setToPort(linkToEdit.to.listen_port);
+      setFromTag(linkToEdit.from.tag || "");
+      setToTag(linkToEdit.to.tag || "");
       setFromMtu(linkToEdit.from.mtu || 1420);
       setToMtu(linkToEdit.to.mtu || 1420);
 
@@ -378,6 +405,8 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
       }
       setFromPort(0);
       setToPort(0);
+      setFromTag("");
+      setToTag("");
       setFromMtu(1420);
       setToMtu(1420);
       const isExt = Boolean(
@@ -506,11 +535,26 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
     if (lastInternalPeerRef.current !== internalPeerKey) {
       lastInternalPeerRef.current = internalPeerKey;
 
-      if (toNode && toNode.ip) {
-        setFromPort(derivePortFromIP(toNode.ip) + linkPortOffset);
+      const isPortUsedOnNode = (nodeName: string, port: number) =>
+        effectiveLinks.some(
+          (l) =>
+            (l.from.name === nodeName && l.from.listen_port === port) ||
+            (l.to.name === nodeName && l.to.listen_port === port),
+        );
+
+      if (toNode && toNode.ip && fromNode) {
+        let p = derivePortFromIP(toNode.ip) + linkPortOffset;
+        while (isPortUsedOnNode(fromNode.name, p) && p < 65535) {
+          p++;
+        }
+        setFromPort(p);
       }
-      if (fromNode && fromNode.ip) {
-        setToPort(derivePortFromIP(fromNode.ip) + linkPortOffset);
+      if (fromNode && fromNode.ip && toNode) {
+        let p = derivePortFromIP(fromNode.ip) + linkPortOffset;
+        while (isPortUsedOnNode(toNode.name, p) && p < 65535) {
+          p++;
+        }
+        setToPort(p);
       }
 
       const getUsedEpMTU = (targetNode?: Node, sourceNode?: Node) => {
@@ -774,6 +818,7 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
         const managedEnd = {
           name: managedNode.name,
           listen_port: managedListenPort,
+          tag: (managedNode === fromNode ? fromTag : toTag).trim() || undefined,
           address: localAddress.trim() || "fe80::1/64",
           endpoint: extEndpoint,
           mtu: managedMtuVal,
@@ -791,6 +836,7 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
         const externalEnd = {
           name: externalNode.name,
           listen_port: parsedRemotePort,
+          tag: (externalNode === fromNode ? fromTag : toTag).trim() || undefined,
           address: remoteAddress.trim() || "fe80::2/64",
           endpoint: undefined,
           public_key: remotePublicKey.trim() || undefined,
@@ -848,6 +894,8 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
             to_mark: reqTo.mark,
             from_note: reqFrom.note || "",
             to_note: reqTo.note || "",
+            from_tag: fromTag.trim(),
+            to_tag: toTag.trim(),
             note: linkNote.trim(),
             assign_ipv4: assignIPv4,
             disable_bfd: !enableBFD,
@@ -880,6 +928,8 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
             to_mark: reqTo.mark,
             from_note: reqFrom.note,
             to_note: reqTo.note,
+            from_tag: fromTag.trim() || undefined,
+            to_tag: toTag.trim() || undefined,
             note: linkNote.trim() || undefined,
             assign_ipv4: assignIPv4,
             disable_bfd: !enableBFD,
@@ -925,9 +975,12 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
             to_mark: parsedToMark,
             from_note: fromNote.trim(),
             to_note: toNote.trim(),
+            from_tag: fromTag.trim(),
+            to_tag: toTag.trim(),
             from: {
               ...linkToEdit.from,
               listen_port: fromPort || undefined,
+              tag: fromTag.trim() || "__CLEAR__",
               mtu: fromMtu || undefined,
               use_ip: fromUseIp,
               policy: fromPolicy,
@@ -947,6 +1000,7 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
             to: {
               ...linkToEdit.to,
               listen_port: toPort || undefined,
+              tag: toTag.trim() || "__CLEAR__",
               mtu: toMtu || undefined,
               use_ip: toUseIp,
               policy: toPolicy,
@@ -997,6 +1051,8 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
             to_mark: parsedToMark,
             from_note: fromNote.trim() || undefined,
             to_note: toNote.trim() || undefined,
+            from_tag: fromTag.trim() || undefined,
+            to_tag: toTag.trim() || undefined,
             note: linkNote.trim() || undefined,
             assign_ipv4: assignIPv4,
             disable_bfd: !enableBFD,
@@ -1004,6 +1060,7 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
             psk: pskVal,
             from: {
               listen_port: fromPort || undefined,
+              tag: fromTag.trim() || undefined,
               use_ip: fromUseIp,
               policy: fromPolicy,
               routing_policy: fromRoutingPolicy || undefined,
@@ -1018,6 +1075,7 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
             },
             to: {
               listen_port: toPort || undefined,
+              tag: toTag.trim() || undefined,
               use_ip: toUseIp,
               policy: toPolicy,
               routing_policy: toRoutingPolicy || undefined,
@@ -1858,6 +1916,26 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
                     helperText="Default: 1420"
                   />
                 </Box>
+                <TextField
+                  label="Entrypoint Tag (Optional)"
+                  size="small"
+                  fullWidth
+                  value={managedNode === fromNode ? fromTag : toTag}
+                  onChange={(e) => {
+                    if (managedNode === fromNode) setFromTag(e.target.value);
+                    else setToTag(e.target.value);
+                  }}
+                  placeholder="Leave empty for auto tag matching"
+                  helperText={(() => {
+                    const tags = Array.from(
+                      new Set((managedNode.entrypoints || []).flatMap((ep) => ep.tags || []).filter(Boolean)),
+                    );
+                    return tags.length > 0
+                      ? `Pin ${managedNode.name}'s entrypoint by tag (available: ${tags.join(", ")})`
+                      : `Pin ${managedNode.name}'s entrypoint to the first entrypoint with this tag`;
+                  })()}
+                  sx={{ mt: 1 }}
+                />
                 <FormControlLabel
                   control={
                     <Switch
@@ -3012,6 +3090,21 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
                           onChange={(e) => setFromMtu(Number(e.target.value))}
                           helperText="Default: 1420 (-80 overhead)"
                         />
+                        <TextField
+                          label="Entrypoint Tag"
+                          size="small"
+                          value={fromTag}
+                          onChange={(e) => setFromTag(e.target.value)}
+                          placeholder="Auto (tag matching)"
+                          helperText={(() => {
+                            const tags = Array.from(
+                              new Set((fromNode.entrypoints || []).flatMap((ep) => ep.tags || []).filter(Boolean)),
+                            );
+                            return tags.length > 0
+                              ? `Pin ${fromNode.name}'s entrypoint (tags: ${tags.join(", ")})`
+                              : "Pin this node's entrypoint by tag (optional)";
+                          })()}
+                        />
                       </Box>
 
                       <Box
@@ -3039,10 +3132,13 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
                               {fromUseIp
                                 ? linkToEdit?.from.resolved_endpoint || "(Resolves domain to IP on server)"
                                 : (() => {
-                                    const resolved = resolvePeerEntrypoint(fromNode, toNode);
+                                    const resolved = resolvePeerEntrypoint(fromNode, toNode, toTag);
                                     const port = toPort || (fromNode?.ip ? derivePortFromIP(fromNode.ip) : 20000);
                                     if (resolved.entrypoint?.ip) {
                                       return `${resolved.entrypoint.ip}:${port}`;
+                                    }
+                                    if (toTag.trim()) {
+                                      return `No entrypoint matching tag "${toTag.trim()}"`;
                                     }
                                     if (linkToEdit?.from.endpoint) {
                                       const parts = linkToEdit.from.endpoint.split(":");
@@ -3391,6 +3487,21 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
                           onChange={(e) => setToMtu(Number(e.target.value))}
                           helperText="Default: 1420 (-80 overhead)"
                         />
+                        <TextField
+                          label="Entrypoint Tag"
+                          size="small"
+                          value={toTag}
+                          onChange={(e) => setToTag(e.target.value)}
+                          placeholder="Auto (tag matching)"
+                          helperText={(() => {
+                            const tags = Array.from(
+                              new Set((toNode.entrypoints || []).flatMap((ep) => ep.tags || []).filter(Boolean)),
+                            );
+                            return tags.length > 0
+                              ? `Pin ${toNode.name}'s entrypoint (tags: ${tags.join(", ")})`
+                              : "Pin this node's entrypoint by tag (optional)";
+                          })()}
+                        />
                       </Box>
 
                       <Box
@@ -3418,10 +3529,13 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
                               {toUseIp
                                 ? linkToEdit?.to.resolved_endpoint || "(Resolves domain to IP on server)"
                                 : (() => {
-                                    const resolved = resolvePeerEntrypoint(toNode, fromNode);
+                                    const resolved = resolvePeerEntrypoint(toNode, fromNode, fromTag);
                                     const port = fromPort || (toNode?.ip ? derivePortFromIP(toNode.ip) : 20000);
                                     if (resolved.entrypoint?.ip) {
                                       return `${resolved.entrypoint.ip}:${port}`;
+                                    }
+                                    if (fromTag.trim()) {
+                                      return `No entrypoint matching tag "${fromTag.trim()}"`;
                                     }
                                     if (linkToEdit?.to.endpoint) {
                                       const parts = linkToEdit.to.endpoint.split(":");

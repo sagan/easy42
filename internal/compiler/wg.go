@@ -47,12 +47,23 @@ func BuildWgLinkContext(
 		}
 	}
 
+	linkIdx := 0
+	if selfNode != nil && peerNode != nil {
+		if selfEnd != nil && selfEnd.Interface != "" {
+			s := ExtractInterfaceSuffix(selfEnd.Interface, peerNode.Name, peerNode.IsExternal)
+			linkIdx = LinkIndexFromSuffix(s)
+		} else if peerEnd != nil && peerEnd.Interface != "" {
+			s := ExtractInterfaceSuffix(peerEnd.Interface, selfNode.Name, selfNode.IsExternal)
+			linkIdx = LinkIndexFromSuffix(s)
+		}
+	}
+
 	address := ""
 	if selfEnd != nil {
 		address = selfEnd.Address
 	}
 	if address == "" && selfNode != nil && selfNode.IP != "" {
-		derived, err := DeriveIPv6LinkLocal(selfNode.IP)
+		derived, err := DeriveIPv6LinkLocal(selfNode.IP, linkIdx)
 		if err != nil {
 			return nil, fmt.Errorf("failed to derive link-local address for node %s: %w", selfNode.Name, err)
 		}
@@ -74,7 +85,7 @@ func BuildWgLinkContext(
 			peerAddrOnly = peerAddrOnly[:idx]
 		}
 	} else if peerNode != nil && peerNode.IP != "" {
-		derived, err := DeriveIPv6LinkLocalAddressOnly(peerNode.IP)
+		derived, err := DeriveIPv6LinkLocalAddressOnly(peerNode.IP, linkIdx)
 		if err == nil {
 			peerAddrOnly = derived
 		}
@@ -217,14 +228,6 @@ func BuildWgLinkContext(
 		selfMainIP := getNodeMainIP(selfNode)
 		peerMainIP := getNodeMainIP(peerNode)
 		if selfMainIP != "" && peerMainIP != "" {
-			linkIdx := 0
-			if selfEnd != nil && selfEnd.Interface != "" {
-				s := ExtractInterfaceSuffix(selfEnd.Interface, peerNode.Name, peerNode.IsExternal)
-				linkIdx = LinkIndexFromSuffix(s)
-			} else if peerEnd != nil && peerEnd.Interface != "" {
-				s := ExtractInterfaceSuffix(peerEnd.Interface, selfNode.Name, selfNode.IsExternal)
-				linkIdx = LinkIndexFromSuffix(s)
-			}
 			if a1, a2, err := DeriveIPv4LinkLocal(selfMainIP, peerMainIP, linkIdx); err == nil {
 				if address4 == "" {
 					address4 = a1

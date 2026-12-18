@@ -405,6 +405,8 @@ export const LinkDetailDrawer: React.FC<LinkDetailDrawerProps> = ({
         from_node: link.from.name,
         to_node: link.to.name,
         note: linkNoteDraft.trim(),
+        from: { ...link.from },
+        to: { ...link.to },
       });
       onLinkUpdated?.(updated);
       setIsEditingLinkNote(false);
@@ -457,8 +459,8 @@ export const LinkDetailDrawer: React.FC<LinkDetailDrawerProps> = ({
         from_node: link.from.name,
         to_node: link.to.name,
         disabled: willDisable,
-        from: { interface: link.from.interface },
-        to: { interface: link.to.interface },
+        from: { ...link.from },
+        to: { ...link.to },
       });
       onLinkUpdated?.(updated);
       setActionSuccess(`Link ${willDisable ? "disabled" : "enabled"} successfully. Sync to nodes to apply changes.`);
@@ -1418,6 +1420,25 @@ export const LinkDetailDrawer: React.FC<LinkDetailDrawerProps> = ({
                   </Box>
                 </Box>
 
+                {link.from.tag && (
+                  <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <Typography variant="caption" sx={{ color: "#64748B" }}>
+                      Entrypoint Tag:
+                    </Typography>
+                    <Chip
+                      label={link.from.tag}
+                      size="small"
+                      sx={{
+                        height: 20,
+                        fontSize: "0.7rem",
+                        fontWeight: 600,
+                        bgcolor: "rgba(99, 102, 241, 0.12)",
+                        color: "#4F46E5",
+                      }}
+                    />
+                  </Box>
+                )}
+
                 {!isFromExternal && (
                   <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <Typography variant="caption" sx={{ color: "#64748B" }}>
@@ -2126,6 +2147,25 @@ export const LinkDetailDrawer: React.FC<LinkDetailDrawerProps> = ({
                     )}
                   </Box>
                 </Box>
+
+                {link.to.tag && (
+                  <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <Typography variant="caption" sx={{ color: "#64748B" }}>
+                      Entrypoint Tag:
+                    </Typography>
+                    <Chip
+                      label={link.to.tag}
+                      size="small"
+                      sx={{
+                        height: 20,
+                        fontSize: "0.7rem",
+                        fontWeight: 600,
+                        bgcolor: "rgba(6, 182, 212, 0.12)",
+                        color: "#0891B2",
+                      }}
+                    />
+                  </Box>
+                )}
 
                 {!isToExternal && (
                   <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>

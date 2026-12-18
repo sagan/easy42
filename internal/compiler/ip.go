@@ -10,8 +10,11 @@ import (
 	"strings"
 )
 
-// DeriveIPv6LinkLocal converts an IPv4 address like "192.168.100.10" to "fe80::192:168:100:10/64"
-func DeriveIPv6LinkLocal(ipv4Str string) (string, error) {
+// DeriveIPv6LinkLocal converts an IPv4 address like "192.168.100.10" to "fe80::c0a8:640a/64".
+// When an optional linkIndex > 0 is provided (for multiple links between the same node pair),
+// linkIndex is encoded into the upper 32 bits of the 64-bit interface identifier
+// (e.g. "fe80::1:c0a8:640a/64") so it never collides with another node's IPv4-derived address.
+func DeriveIPv6LinkLocal(ipv4Str string, linkIndex ...int) (string, error) {
 	ip := net.ParseIP(strings.TrimSpace(ipv4Str))
 	if ip == nil {
 		return "", fmt.Errorf("invalid IPv4 address: %s", ipv4Str)
@@ -22,20 +25,26 @@ func DeriveIPv6LinkLocal(ipv4Str string) (string, error) {
 		return "", fmt.Errorf("not an IPv4 address: %s", ipv4Str)
 	}
 
-	// Format as fe80::<a1>:<a2>:<a3>:<a4>/64 using hex or decimal standard
-	// README explicitly uses fe80::192:168:100:10/64 or fe80::c0a8:640a/64
-	// In IPv6 notation: fe80::<hex1>:<hex2>/64 or dotted-quad fe80::192.168.100.10/64
-	// WireGuard / Linux supports standard IPv6: fe80::c0a8:640a/64 or fe80::192.168.100.10/64
-	// We format as fe80::%x:%x/64 which is 100% standard RFC IPv6
+	// Format as fe80::%x:%x/64 (or fe80::<idx>:%x:%x/64 when linkIndex > 0)
 	part1 := uint16(ipv4[0])<<8 | uint16(ipv4[1])
 	part2 := uint16(ipv4[2])<<8 | uint16(ipv4[3])
+
+	if len(linkIndex) > 0 && linkIndex[0] > 0 {
+		idx := uint32(linkIndex[0])
+		hi := uint16(idx >> 16)
+		lo := uint16(idx & 0xffff)
+		if hi > 0 {
+			return fmt.Sprintf("fe80::%x:%x:%x:%x/64", hi, lo, part1, part2), nil
+		}
+		return fmt.Sprintf("fe80::%x:%x:%x/64", lo, part1, part2), nil
+	}
 
 	return fmt.Sprintf("fe80::%x:%x/64", part1, part2), nil
 }
 
 // DeriveIPv6LinkLocalAddressOnly returns the IPv6 link-local address without prefix
-func DeriveIPv6LinkLocalAddressOnly(ipv4Str string) (string, error) {
-	cidr, err := DeriveIPv6LinkLocal(ipv4Str)
+func DeriveIPv6LinkLocalAddressOnly(ipv4Str string, linkIndex ...int) (string, error) {
+	cidr, err := DeriveIPv6LinkLocal(ipv4Str, linkIndex...)
 	if err != nil {
 		return "", err
 	}

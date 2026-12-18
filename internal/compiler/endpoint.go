@@ -87,6 +87,11 @@ func ResolveUnderlyingLinkEndpoint(
 
 	endpoint := ""
 
+	peerTag := ""
+	if peerEnd != nil {
+		peerTag = strings.TrimSpace(peerEnd.Tag)
+	}
+
 	// 1. If selfNode is an unmanaged peer (external or client), its remote endpoint is ALWAYS the managed peerNode's endpoint
 	if selfNode != nil && selfNode.IsUnmanaged() && peerNode != nil && !peerNode.IsUnmanaged() {
 		peerListenPort := 0
@@ -95,8 +100,8 @@ func ResolveUnderlyingLinkEndpoint(
 		} else if peerNode.IP != "" {
 			peerListenPort = DerivePortFromIP(peerNode.IP)
 		}
-		derivedEP, _ := ResolvePeerEndpoint(selfNode, peerNode, nil, peerListenPort)
-		if derivedEP == "" && peerNode.Host != "" {
+		derivedEP, _, _ := ResolvePeerEndpointWithTag(selfNode, peerNode, peerTag, nil, peerListenPort)
+		if derivedEP == "" && peerTag == "" && peerNode.Host != "" {
 			derivedEP = FormatHostPort(peerNode.Host, peerListenPort)
 		}
 		endpoint = derivedEP
@@ -117,7 +122,7 @@ func ResolveUnderlyingLinkEndpoint(
 		} else if peerNode.IP != "" {
 			peerListenPort = DerivePortFromIP(peerNode.IP)
 		}
-		derivedEP, _ := ResolvePeerEndpoint(selfNode, peerNode, nil, peerListenPort)
+		derivedEP, _, _ := ResolvePeerEndpointWithTag(selfNode, peerNode, peerTag, nil, peerListenPort)
 		endpoint = derivedEP
 	}
 
@@ -167,37 +172,27 @@ func ResolvePeerEndpoint(nodeFrom *config.Node, nodeTo *config.Node, usedPorts m
 // ResolvePeerEndpointWithEntrypoint resolves the endpoint string that nodeFrom should use to connect to nodeTo,
 // and returns the resolved endpoint string, port, and the selected Entrypoint pointer.
 func ResolvePeerEndpointWithEntrypoint(nodeFrom *config.Node, nodeTo *config.Node, usedPorts map[int]bool, targetListenPort ...int) (string, int, *config.Entrypoint) {
+	return ResolvePeerEndpointWithTag(nodeFrom, nodeTo, "", usedPorts, targetListenPort...)
+}
+
+// ResolvePeerEndpointWithTag resolves the endpoint string that nodeFrom should use to connect to nodeTo.
+// If toTag is non-empty, it pins nodeTo's entrypoint to the first entrypoint in nodeTo.Entrypoints
+// containing toTag (case-insensitive), bypassing the built-in entrypoint/node tag matching and fallback.
+func ResolvePeerEndpointWithTag(nodeFrom *config.Node, nodeTo *config.Node, toTag string, usedPorts map[int]bool, targetListenPort ...int) (string, int, *config.Entrypoint) {
 	if nodeTo == nil || len(nodeTo.Entrypoints) == 0 {
 		return "", 0, nil
 	}
 
 	var selectedEP *config.Entrypoint
+	pinnedTag := strings.TrimSpace(toTag)
 
-	// 1. Try to find matching tags between entrypoints
-	if nodeFrom != nil {
-		for _, epFrom := range nodeFrom.Entrypoints {
-			for _, tagFrom := range epFrom.Tags {
-				cleanTagFrom := strings.TrimSpace(tagFrom)
-				if cleanTagFrom == "" {
-					continue
-				}
-				for i := range nodeTo.Entrypoints {
-					epTo := &nodeTo.Entrypoints[i]
-					if epFrom.IsNone() && epTo.IsNone() {
-						continue
-					}
-					for _, tagTo := range epTo.Tags {
-						cleanTagTo := strings.TrimSpace(tagTo)
-						if cleanTagTo != "" && strings.EqualFold(cleanTagFrom, cleanTagTo) {
-							selectedEP = epTo
-							break
-						}
-					}
-					if selectedEP != nil {
-						break
-					}
-				}
-				if selectedEP != nil {
+	if pinnedTag != "" {
+		// Pin to the first entrypoint on nodeTo that has this tag; bypass built-in tag matching & fallback.
+		for i := range nodeTo.Entrypoints {
+			epTo := &nodeTo.Entrypoints[i]
+			for _, t := range epTo.Tags {
+				if clean := strings.TrimSpace(t); clean != "" && strings.EqualFold(clean, pinnedTag) {
+					selectedEP = epTo
 					break
 				}
 			}
@@ -205,24 +200,31 @@ func ResolvePeerEndpointWithEntrypoint(nodeFrom *config.Node, nodeTo *config.Nod
 				break
 			}
 		}
-
-		// 1b. Check node-level tags if no tag matched from entrypoints
-		if selectedEP == nil {
-			for _, tagFrom := range nodeFrom.Tags {
-				cleanTagFrom := strings.TrimSpace(tagFrom)
-				if cleanTagFrom == "" {
-					continue
-				}
-				for i := range nodeTo.Entrypoints {
-					epTo := &nodeTo.Entrypoints[i]
-					// Destination endpoint must have a reachable host/IP
-					if epTo.IsNone() {
+		if selectedEP == nil || selectedEP.IsNone() {
+			return "", 0, selectedEP
+		}
+	} else {
+		// 1. Try to find matching tags between entrypoints
+		if nodeFrom != nil {
+			for _, epFrom := range nodeFrom.Entrypoints {
+				for _, tagFrom := range epFrom.Tags {
+					cleanTagFrom := strings.TrimSpace(tagFrom)
+					if cleanTagFrom == "" {
 						continue
 					}
-					for _, tagTo := range epTo.Tags {
-						cleanTagTo := strings.TrimSpace(tagTo)
-						if cleanTagTo != "" && strings.EqualFold(cleanTagFrom, cleanTagTo) {
-							selectedEP = epTo
+					for i := range nodeTo.Entrypoints {
+						epTo := &nodeTo.Entrypoints[i]
+						if epFrom.IsNone() && epTo.IsNone() {
+							continue
+						}
+						for _, tagTo := range epTo.Tags {
+							cleanTagTo := strings.TrimSpace(tagTo)
+							if cleanTagTo != "" && strings.EqualFold(cleanTagFrom, cleanTagTo) {
+								selectedEP = epTo
+								break
+							}
+						}
+						if selectedEP != nil {
 							break
 						}
 					}
@@ -234,22 +236,52 @@ func ResolvePeerEndpointWithEntrypoint(nodeFrom *config.Node, nodeTo *config.Nod
 					break
 				}
 			}
-		}
-	}
 
-	// 2. Fallback to first non-none endpoint of nodeTo
-	if selectedEP == nil {
-		for i := range nodeTo.Entrypoints {
-			ep := &nodeTo.Entrypoints[i]
-			if !ep.IsNone() {
-				selectedEP = ep
-				break
+			// 1b. Check node-level tags if no tag matched from entrypoints
+			if selectedEP == nil {
+				for _, tagFrom := range nodeFrom.Tags {
+					cleanTagFrom := strings.TrimSpace(tagFrom)
+					if cleanTagFrom == "" {
+						continue
+					}
+					for i := range nodeTo.Entrypoints {
+						epTo := &nodeTo.Entrypoints[i]
+						// Destination endpoint must have a reachable host/IP
+						if epTo.IsNone() {
+							continue
+						}
+						for _, tagTo := range epTo.Tags {
+							cleanTagTo := strings.TrimSpace(tagTo)
+							if cleanTagTo != "" && strings.EqualFold(cleanTagFrom, cleanTagTo) {
+								selectedEP = epTo
+								break
+							}
+						}
+						if selectedEP != nil {
+							break
+						}
+					}
+					if selectedEP != nil {
+						break
+					}
+				}
 			}
 		}
-	}
 
-	if selectedEP == nil || selectedEP.IsNone() {
-		return "", 0, selectedEP
+		// 2. Fallback to first non-none endpoint of nodeTo
+		if selectedEP == nil {
+			for i := range nodeTo.Entrypoints {
+				ep := &nodeTo.Entrypoints[i]
+				if !ep.IsNone() {
+					selectedEP = ep
+					break
+				}
+			}
+		}
+
+		if selectedEP == nil || selectedEP.IsNone() {
+			return "", 0, selectedEP
+		}
 	}
 
 	targetHost := selectedEP.IP

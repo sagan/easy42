@@ -3,6 +3,8 @@ package engine
 import (
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 
 	"easy42/internal/config"
@@ -880,6 +882,308 @@ func TestApply_AdditionalResourceTypes(t *testing.T) {
 		t.Errorf("expected ssh key rule disabled with type preserved, got %+v", cfg.SSHKeyRules[0])
 	}
 }
+
+func setupUnlockedTestManager(t *testing.T) (*Manager, string) {
+	t.Helper()
+	tmpDir, err := os.MkdirTemp("", "easy42-apply-test-*")
+	if err != nil {
+		t.Fatalf("failed to create temp dir: %v", err)
+	}
+	store := config.NewStore(tmpDir)
+	pass, err := store.Initialize()
+	if err != nil {
+		t.Fatalf("failed to initialize store: %v", err)
+	}
+	mgr := NewManager(store)
+	if err := mgr.Unlock(pass); err != nil {
+		t.Fatalf("failed to unlock vault: %v", err)
+	}
+	return mgr, tmpDir
+}
+
+func TestApply_MultipleLinksBetweenSameNodePair(t *testing.T) {
+	mgr, tmpDir := setupUnlockedTestManager(t)
+	defer os.RemoveAll(tmpDir)
+	defer mgr.Close()
+
+	// Setup two managed nodes
+	if err := mgr.AddNode(config.Node{Name: "node-a", Host: "1.1.1.1", IP: "172.20.1.10", IP6: "fd00::10"}); err != nil {
+		t.Fatalf("AddNode node-a failed: %v", err)
+	}
+	if err := mgr.AddNode(config.Node{Name: "node-b", Host: "2.2.2.2", IP: "172.20.1.11", IP6: "fd00::11"}); err != nil {
+		t.Fatalf("AddNode node-b failed: %v", err)
+	}
+
+	// Create 1st link normally
+	link1, err := mgr.AddLinkWithOptions("node-a", "node-b", nil, nil, []string{"primary"}, true)
+	if err != nil {
+		t.Fatalf("AddLink 1 failed: %v", err)
+	}
+	if link1.From.Interface != "wg42node-b" || link1.To.Interface != "wg42node-a" {
+		t.Fatalf("unexpected link1 interfaces: %s / %s", link1.From.Interface, link1.To.Interface)
+	}
+
+	// 1. Create a 2nd link between the same node pair via ApplyConfigChange
+	createSecondPatch := `{
+		"links": [
+			{
+				"from": { "name": "node-b", "interface": "wg42node-a1", "cost": 250 },
+				"to": { "name": "node-a" },
+				"assign_ipv4": true,
+				"tags": ["backup"],
+				"note": "second link"
+			}
+		]
+	}`
+	preview, err := mgr.PreviewApply(createSecondPatch)
+	if err != nil {
+		t.Fatalf("PreviewApply 2nd link failed: %v", err)
+	}
+	if preview.Summary.AddedLinks != 1 || preview.Summary.ModifiedLinks != 0 {
+		t.Fatalf("expected 1 added link and 0 modified, got %+v", preview.Summary)
+	}
+
+	res, err := mgr.ApplyConfigChange(createSecondPatch)
+	if err != nil {
+		t.Fatalf("ApplyConfigChange 2nd link failed: %v", err)
+	}
+	if res.Summary.AddedLinks != 1 {
+		t.Fatalf("expected AddedLinks=1, got %d", res.Summary.AddedLinks)
+	}
+
+	links := mgr.GetLinks()
+	if len(links) != 2 {
+		t.Fatalf("expected 2 links, got %d", len(links))
+	}
+	l1, l2 := links[0], links[1]
+	if l1.From.Interface != "wg42node-b" || l1.To.Interface != "wg42node-a" || l1.Note != "" {
+		t.Errorf("link1 was unexpectedly modified: %+v", l1)
+	}
+	if l2.From.Name != "node-a" || l2.To.Name != "node-b" {
+		t.Errorf("expected link2 to be normalized lexicographically (node-a -> node-b), got %s -> %s", l2.From.Name, l2.To.Name)
+	}
+	if l2.From.Interface != "wg42node-b1" || l2.To.Interface != "wg42node-a1" {
+		t.Errorf("expected link2 interfaces wg42node-b1 / wg42node-a1, got %s / %s", l2.From.Interface, l2.To.Interface)
+	}
+	if l2.From.ListenPort == 0 || l2.From.ListenPort == l1.From.ListenPort {
+		t.Errorf("expected distinct non-zero From.ListenPort for link2, got l1=%d l2=%d", l1.From.ListenPort, l2.From.ListenPort)
+	}
+	if l2.To.ListenPort == 0 || l2.To.ListenPort == l1.To.ListenPort {
+		t.Errorf("expected distinct non-zero To.ListenPort for link2, got l1=%d l2=%d", l1.To.ListenPort, l2.To.ListenPort)
+	}
+	if l2.From.Address4 == "" || l2.From.Address4 == l1.From.Address4 {
+		t.Errorf("expected distinct IPv4 link-local for link2, got l1=%s l2=%s", l1.From.Address4, l2.From.Address4)
+	}
+	if l2.From.Address == "" || l2.From.Address == l1.From.Address {
+		t.Errorf("expected distinct IPv6 link-local (+1) for link2 From, got l1=%s l2=%s", l1.From.Address, l2.From.Address)
+	}
+	if l2.To.Address == "" || l2.To.Address == l1.To.Address {
+		t.Errorf("expected distinct IPv6 link-local (+1) for link2 To, got l1=%s l2=%s", l1.To.Address, l2.To.Address)
+	}
+	if l2.To.Cost != 250 {
+		t.Errorf("expected link2 To.Cost=250 (node-b side), got %d", l2.To.Cost)
+	}
+
+	// 2. Update ONLY link #2 by specifying its interface (in reversed node order)
+	updateSecondPatch := `{
+		"links": [
+			{
+				"from": { "name": "node-b", "interface": "wg42node-a1", "cost": 300 },
+				"to": { "name": "node-a" },
+				"note": "updated second link"
+			}
+		]
+	}`
+	resUpdate, err := mgr.ApplyConfigChange(updateSecondPatch)
+	if err != nil {
+		t.Fatalf("ApplyConfigChange update 2nd link failed: %v", err)
+	}
+	if resUpdate.Summary.ModifiedLinks != 1 || resUpdate.Summary.AddedLinks != 0 {
+		t.Fatalf("expected ModifiedLinks=1 AddedLinks=0, got %+v", resUpdate.Summary)
+	}
+
+	links = mgr.GetLinks()
+	if len(links) != 2 {
+		t.Fatalf("expected 2 links after update, got %d", len(links))
+	}
+	if links[0].Note != "" || links[0].To.Cost != 0 {
+		t.Errorf("link1 should remain unchanged, got note=%q to.cost=%d", links[0].Note, links[0].To.Cost)
+	}
+	if links[1].Note != "updated second link" || links[1].To.Cost != 300 {
+		t.Errorf("link2 should be updated, got note=%q to.cost=%d", links[1].Note, links[1].To.Cost)
+	}
+
+	// 3. Ambiguous patch without interface when 2 links exist must fail
+	ambiguousPatch := `{
+		"links": [
+			{
+				"from": { "name": "node-a" },
+				"to": { "name": "node-b" },
+				"note": "ambiguous"
+			}
+		]
+	}`
+	if _, err := mgr.PreviewApply(ambiguousPatch); err == nil {
+		t.Errorf("expected error for ambiguous link patch without interface when multiple links exist")
+	}
+
+	// 4. Duplicate listen_port on the same node must fail validation
+	dupPortPatch := `{
+		"links": [
+			{
+				"from": { "name": "node-a", "interface": "wg42node-b1", "listen_port": ` + strconv.Itoa(links[0].From.ListenPort) + ` },
+				"to": { "name": "node-b" }
+			}
+		]
+	}`
+	if _, err := mgr.ApplyConfigChange(dupPortPatch); err == nil {
+		t.Errorf("expected error for duplicate listen_port on the same node")
+	}
+}
+
+func TestBuildLink_UsedIfacesAndPortCollisionFix(t *testing.T) {
+	mgr, tmpDir := setupUnlockedTestManager(t)
+	defer os.RemoveAll(tmpDir)
+	defer mgr.Close()
+
+	// node-a (.10), node-b (.11), node-c (.12)
+	if err := mgr.AddNode(config.Node{Name: "node-a", Host: "1.1.1.1", IP: "172.20.1.10", IP6: "fd00::10"}); err != nil {
+		t.Fatalf("AddNode node-a failed: %v", err)
+	}
+	if err := mgr.AddNode(config.Node{Name: "node-b", Host: "2.2.2.2", IP: "172.20.1.11", IP6: "fd00::11"}); err != nil {
+		t.Fatalf("AddNode node-b failed: %v", err)
+	}
+	if err := mgr.AddNode(config.Node{Name: "node-c", Host: "3.3.3.3", IP: "172.20.1.12", IP6: "fd00::12"}); err != nil {
+		t.Fatalf("AddNode node-c failed: %v", err)
+	}
+
+	// Link node-a <-> node-b (node-b is To end; its interface is wg42node-a)
+	lAB, err := mgr.AddLink("node-a", "node-b", 0, 0, nil)
+	if err != nil {
+		t.Fatalf("AddLink a-b failed: %v", err)
+	}
+	// Link node-a <-> node-c (node-a listens on DerivePortFromIP(172.20.1.12) = DerivePortFromIP(172.20.1.11) + 1)
+	lAC, err := mgr.AddLink("node-a", "node-c", 0, 0, nil)
+	if err != nil {
+		t.Fatalf("AddLink a-c failed: %v", err)
+	}
+
+	// 1. Adding a link node-b <-> node-c trying to reuse node-b's existing interface wg42node-a must fail
+	_, err = mgr.AddLinkAdvanced("node-b", "node-c", &config.LinkEnd{Name: "node-b", Interface: lAB.To.Interface}, nil, nil)
+	if err == nil {
+		t.Errorf("expected interface collision error when reusing node-b's existing To interface %s", lAB.To.Interface)
+	}
+
+	// 2. Adding a 2nd link node-a <-> node-b must NOT collide with node-a's port used by node-a <-> node-c
+	lAB2, err := mgr.AddLink("node-a", "node-b", 0, 0, nil)
+	if err != nil {
+		t.Fatalf("AddLink 2nd a-b failed: %v", err)
+	}
+	if lAB2.From.ListenPort == lAC.From.ListenPort {
+		t.Errorf("2nd link node-a<->node-b port (%d) collided with node-a<->node-c port (%d)", lAB2.From.ListenPort, lAC.From.ListenPort)
+	}
+	if lAB2.From.ListenPort == lAB.From.ListenPort {
+		t.Errorf("2nd link node-a<->node-b port (%d) collided with 1st link port (%d)", lAB2.From.ListenPort, lAB.From.ListenPort)
+	}
+}
+
+func TestLinkEndTag_MultiLinkAndApply(t *testing.T) {
+	mgr, tmpDir := setupUnlockedTestManager(t)
+	defer os.RemoveAll(tmpDir)
+	defer mgr.Close()
+
+	// Both nodes have two entrypoints with different tags: cn2 and cmi
+	if err := mgr.AddNode(config.Node{
+		Name: "node-a",
+		Host: "1.1.1.1",
+		IP:   "172.20.1.10",
+		IP6:  "fd00::10",
+		Entrypoints: []config.Entrypoint{
+			{IP: "1.1.1.1", Tags: []string{"cn2"}},
+			{IP: "1.1.1.2", Tags: []string{"cmi"}},
+		},
+	}); err != nil {
+		t.Fatalf("AddNode node-a failed: %v", err)
+	}
+	if err := mgr.AddNode(config.Node{
+		Name: "node-b",
+		Host: "2.2.2.1",
+		IP:   "172.20.1.11",
+		IP6:  "fd00::11",
+		Entrypoints: []config.Entrypoint{
+			{IP: "2.2.2.1", Tags: []string{"cn2"}},
+			{IP: "2.2.2.2", Tags: []string{"cmi"}},
+		},
+	}); err != nil {
+		t.Fatalf("AddNode node-b failed: %v", err)
+	}
+
+	// 1. Link #1 without Tag uses built-in matching -> cn2 (1.1.1.1 / 2.2.2.1)
+	l1, err := mgr.AddLink("node-a", "node-b", 0, 0, nil)
+	if err != nil {
+		t.Fatalf("AddLink 1 failed: %v", err)
+	}
+	if !strings.HasPrefix(l1.From.Endpoint, "2.2.2.1:") || !strings.HasPrefix(l1.To.Endpoint, "1.1.1.1:") {
+		t.Fatalf("expected link1 endpoints 2.2.2.1:* / 1.1.1.1:*, got %s / %s", l1.From.Endpoint, l1.To.Endpoint)
+	}
+
+	// 2. Link #2 pins both ends to tag "cmi" -> endpoints use 2.2.2.2 / 1.1.1.2
+	l2, err := mgr.AddLinkAdvanced(
+		"node-a",
+		"node-b",
+		&config.LinkEnd{Name: "node-a", Tag: "cmi"},
+		&config.LinkEnd{Name: "node-b", Tag: "cmi"},
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("AddLink 2 with Tag failed: %v", err)
+	}
+	if l2.From.Tag != "cmi" || l2.To.Tag != "cmi" {
+		t.Fatalf("expected link2 tags cmi/cmi, got %q/%q", l2.From.Tag, l2.To.Tag)
+	}
+	if !strings.HasPrefix(l2.From.Endpoint, "2.2.2.2:") || !strings.HasPrefix(l2.To.Endpoint, "1.1.1.2:") {
+		t.Fatalf("expected link2 endpoints 2.2.2.2:* / 1.1.1.2:*, got %s / %s", l2.From.Endpoint, l2.To.Endpoint)
+	}
+
+	// 3. Updating node-b's "cmi" entrypoint IP updates link #2's From.Endpoint (2.2.2.99) without affecting link #1
+	nodeB, _ := mgr.GetNode("node-b")
+	nodeB.Entrypoints[1].IP = "2.2.2.99"
+	if err := mgr.UpdateNode("node-b", *nodeB); err != nil {
+		t.Fatalf("UpdateNode node-b failed: %v", err)
+	}
+	links := mgr.GetLinks()
+	if !strings.HasPrefix(links[0].From.Endpoint, "2.2.2.1:") {
+		t.Errorf("link1 From.Endpoint should stay 2.2.2.1:*, got %s", links[0].From.Endpoint)
+	}
+	if !strings.HasPrefix(links[1].From.Endpoint, "2.2.2.99:") {
+		t.Errorf("link2 From.Endpoint should update to 2.2.2.99:*, got %s", links[1].From.Endpoint)
+	}
+
+	// 4. Update link #2 via ApplyConfigChange: clear to.tag -> reverts node-a's peer endpoint to built-in matching (2.2.2.1)
+	clearTagPatch := `{
+		"links": [
+			{
+				"from": { "name": "node-a", "interface": "wg42node-b1" },
+				"to": { "name": "node-b", "tag": "" }
+			}
+		]
+	}`
+	if _, err := mgr.ApplyConfigChange(clearTagPatch); err != nil {
+		t.Fatalf("ApplyConfigChange clear tag failed: %v", err)
+	}
+	links = mgr.GetLinks()
+	if links[1].To.Tag != "" {
+		t.Errorf("expected link2 To.Tag cleared, got %q", links[1].To.Tag)
+	}
+	if !strings.HasPrefix(links[1].From.Endpoint, "2.2.2.1:") {
+		t.Errorf("expected link2 From.Endpoint to revert to 2.2.2.1:*, got %s", links[1].From.Endpoint)
+	}
+	if !strings.HasPrefix(links[1].To.Endpoint, "1.1.1.2:") {
+		t.Errorf("expected link2 To.Endpoint to remain pinned to 1.1.1.2:* via From.Tag, got %s", links[1].To.Endpoint)
+	}
+}
+
+
 
 
 

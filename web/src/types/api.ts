@@ -236,6 +236,7 @@ export interface LinkEnd {
   /** System-managed: derived from the peer end's address; not manually editable */
   neighbor_address?: string;
   listen_port: number;
+  tag?: string;
   endpoint?: string;
   private_key?: string;
   public_key: string;

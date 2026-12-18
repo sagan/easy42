@@ -183,6 +183,7 @@ const ConfigChangeJSONSchema = `{
         "address4": { "type": "string" },
         "neighbor_address": { "type": "string" },
         "listen_port": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "tag": { "type": "string" },
         "endpoint": { "type": "string" },
         "persistent_keepalive": { "type": "integer", "minimum": 0, "maximum": 3600 },
         "mtu": { "type": "integer", "minimum": 0, "maximum": 9000 },
@@ -654,6 +655,7 @@ type LinkEndPatch struct {
 	Address4             *string               `json:"address4,omitempty" yaml:"address4,omitempty"`
 	NeighborAddress      *string               `json:"neighbor_address,omitempty" yaml:"neighbor_address,omitempty"`
 	ListenPort           *int                  `json:"listen_port,omitempty" yaml:"listen_port,omitempty"`
+	Tag                  *string               `json:"tag,omitempty" yaml:"tag,omitempty"`
 	Endpoint             *string               `json:"endpoint,omitempty" yaml:"endpoint,omitempty"`
 	PersistentKeepalive  *int                  `json:"persistent_keepalive,omitempty" yaml:"persistent_keepalive,omitempty"`
 	MTU                  *int                  `json:"mtu,omitempty" yaml:"mtu,omitempty"`
