@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   Dialog,
   DialogTitle,
@@ -52,6 +52,19 @@ export const InstallTaskModal: React.FC<InstallTaskModalProps> = ({
   // Delete confirmation state
   const [confirmDeleteTask, setConfirmDeleteTask] = useState<string | null>(null);
 
+  // Lifecycle & concurrency guards
+  const isMountedRef = useRef<boolean>(true);
+  const sourcesSeqRef = useRef<number>(0);
+  const manifestSeqRef = useRef<number>(0);
+  const actionInProgressRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const installedTaskMap = React.useMemo(() => {
     const map = new Map<string, TaskMeta>();
     installedTasks.forEach((t) => map.set(t.id, t));
@@ -59,91 +72,125 @@ export const InstallTaskModal: React.FC<InstallTaskModalProps> = ({
   }, [installedTasks]);
 
   const loadSources = useCallback(async () => {
+    const reqId = ++sourcesSeqRef.current;
     setLoadingSources(true);
     setError(null);
     try {
       const res = await api.getOnlineSources();
-      setSources(res.sources || []);
+      if (!isMountedRef.current || reqId !== sourcesSeqRef.current) return;
+      const nextSources = res.sources || [];
+      setSources(nextSources);
       setDefaultSource(res.default_source || "");
-      if (!selectedSource && res.sources && res.sources.length > 0) {
-        setSelectedSource(res.sources[0]);
-      }
+      setSelectedSource((prev) => {
+        if (prev && nextSources.includes(prev)) return prev;
+        return nextSources[0] || "";
+      });
     } catch (err: unknown) {
+      if (!isMountedRef.current || reqId !== sourcesSeqRef.current) return;
       const e = err as Error;
       setError(e.message || "Failed to load online sources");
     } finally {
-      setLoadingSources(false);
+      if (isMountedRef.current && reqId === sourcesSeqRef.current) {
+        setLoadingSources(false);
+      }
     }
-  }, [selectedSource]);
+  }, []);
 
   const loadManifest = useCallback(async (sourceURL: string) => {
     if (!sourceURL) return;
+    const reqId = ++manifestSeqRef.current;
     setLoadingManifest(true);
     setError(null);
     setTasks([]);
     try {
       const manifest = await api.getOnlineManifest(sourceURL);
+      if (!isMountedRef.current || reqId !== manifestSeqRef.current) return;
       setTasks(manifest.tasks || []);
     } catch (err: unknown) {
+      if (!isMountedRef.current || reqId !== manifestSeqRef.current) return;
       const e = err as Error;
       setError(e.message || "Failed to load repository manifest. Ensure manifest.json exists in the repository root.");
     } finally {
-      setLoadingManifest(false);
+      if (isMountedRef.current && reqId === manifestSeqRef.current) {
+        setLoadingManifest(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     if (open) {
-      loadSources();
+      void loadSources();
       setSuccessMessage(null);
       setError(null);
+    } else {
+      // Invalidate in-flight source/manifest requests and close nested confirm dialog
+      sourcesSeqRef.current += 1;
+      manifestSeqRef.current += 1;
+      setConfirmDeleteTask(null);
+      setLoadingSources(false);
+      setLoadingManifest(false);
     }
   }, [open, loadSources]);
 
   useEffect(() => {
     if (open && selectedSource) {
-      loadManifest(selectedSource);
+      void loadManifest(selectedSource);
     }
   }, [open, selectedSource, loadManifest]);
 
   const handleInstall = async (task: OnlineTask) => {
+    if (!selectedSource || actionInProgressRef.current.has(task.id)) return;
+    const sourceToUse = selectedSource;
+    actionInProgressRef.current.add(task.id);
     setActionInProgress((prev) => ({ ...prev, [task.id]: "install" }));
     setError(null);
     setSuccessMessage(null);
     try {
-      await api.installOnlineTask(selectedSource, task.id, task.files);
+      await api.installOnlineTask(sourceToUse, task.id, task.files);
+      if (!isMountedRef.current) return;
       setSuccessMessage(`Successfully installed task "${task.title}"!`);
       onTaskInstalled();
     } catch (err: unknown) {
+      if (!isMountedRef.current) return;
       const e = err as Error;
       setError(e.message || `Failed to install task ${task.id}`);
     } finally {
-      setActionInProgress((prev) => {
-        const next = { ...prev };
-        delete next[task.id];
-        return next;
-      });
+      actionInProgressRef.current.delete(task.id);
+      if (isMountedRef.current) {
+        setActionInProgress((prev) => {
+          const next = { ...prev };
+          delete next[task.id];
+          return next;
+        });
+      }
     }
   };
 
   const handleDelete = async (taskId: string) => {
+    if (actionInProgressRef.current.has(taskId)) return;
+    actionInProgressRef.current.add(taskId);
     setActionInProgress((prev) => ({ ...prev, [taskId]: "delete" }));
     setError(null);
     setSuccessMessage(null);
     setConfirmDeleteTask(null);
     try {
       await api.deleteCustomTask(taskId);
+      if (!isMountedRef.current) return;
       setSuccessMessage(`Custom task "${taskId}" was deleted.`);
       onTaskInstalled();
     } catch (err: unknown) {
+      if (!isMountedRef.current) return;
       const e = err as Error;
       setError(e.message || `Failed to delete task ${taskId}`);
     } finally {
-      setActionInProgress((prev) => {
-        const next = { ...prev };
-        delete next[taskId];
-        return next;
-      });
+      actionInProgressRef.current.delete(taskId);
+      if (isMountedRef.current) {
+        setActionInProgress((prev) => {
+          const next = { ...prev };
+          delete next[taskId];
+          return next;
+        });
+      }
     }
   };
 
@@ -245,16 +292,22 @@ export const InstallTaskModal: React.FC<InstallTaskModalProps> = ({
                 variant="caption"
                 sx={{ fontWeight: 700, textTransform: "uppercase", color: "text.secondary", display: "block", mb: 0.5 }}
               >
-                Repository Source URL (&nbsp;
-                <a
-                  href={selectedSource + "manifest.json"}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ color: "#4F46E5", textDecoration: "none" }}
-                >
-                  Open Manifest
-                </a>
-                )
+                Repository Source URL
+                {selectedSource && (
+                  <>
+                    {" "}
+                    (&nbsp;
+                    <a
+                      href={`${selectedSource.replace(/\/+$/, "")}/manifest.json`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: "#4F46E5", textDecoration: "none" }}
+                    >
+                      Open Manifest
+                    </a>
+                    )
+                  </>
+                )}
               </Typography>
               <FormControl size="small" fullWidth>
                 <Select

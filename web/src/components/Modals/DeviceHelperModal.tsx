@@ -53,6 +53,30 @@ import { matchesTaskSelector } from "../../utils/taskSelector";
 
 export const CUSTOM_TASK_HELP_ID = "+task";
 
+interface TaskRuntimeState {
+  statuses: Record<string, TaskStatusResult>;
+  checkingNodes: Record<string, boolean>;
+  runResults: Record<string, TaskRunResult>;
+  runningNodes: Record<string, boolean>;
+  activeLogNode: string | null;
+  error: string | null;
+  hasCheckedStatus: boolean;
+}
+
+const EMPTY_TASK_STATE: TaskRuntimeState = {
+  statuses: {},
+  checkingNodes: {},
+  runResults: {},
+  runningNodes: {},
+  activeLogNode: null,
+  error: null,
+  hasCheckedStatus: false,
+};
+
+function makeNodeKey(taskId: string, nodeName: string): string {
+  return `${taskId}\0${nodeName}`;
+}
+
 interface DeviceHelperModalProps {
   open?: boolean;
   onClose?: () => void;
@@ -100,61 +124,130 @@ export const DeviceHelperModal: React.FC<DeviceHelperModalProps> = ({ nodes, ini
   const lastSetNodeParamRef = useRef<string | null>(null);
   const hasInitializedNodesRef = useRef<boolean>(false);
 
-  // Task statuses: map[nodeName]TaskStatusResult
-  const [statuses, setStatuses] = useState<Record<string, TaskStatusResult>>({});
-  const [checkingNodes, setCheckingNodes] = useState<Record<string, boolean>>({});
+  // Per-task execution and status state, keyed by task ID, so switching tasks
+  // never leaks results, spinners, or errors between tasks.
+  const [taskStates, setTaskStates] = useState<Record<string, TaskRuntimeState>>({});
 
-  // Execution results: map[nodeName]TaskRunResult
-  const [runResults, setRunResults] = useState<Record<string, TaskRunResult>>({});
-  const [runningNodes, setRunningNodes] = useState<Record<string, boolean>>({});
+  // Global error (e.g. task list load or custom task deletion failures)
+  const [globalError, setGlobalError] = useState<string | null>(null);
 
-  // Active terminal log tab/node
-  const [activeLogNode, setActiveLogNode] = useState<string | null>(null);
+  // Lifecycle & concurrency guards
+  const isMountedRef = useRef<boolean>(true);
+  const searchParamsRef = useRef(searchParams);
+  searchParamsRef.current = searchParams;
+  const setSearchParamsRef = useRef(setSearchParams);
+  setSearchParamsRef.current = setSearchParams;
+  const initialTaskIdRef = useRef(initialTaskId);
+  initialTaskIdRef.current = initialTaskId;
+  const loadTasksSeqRef = useRef<number>(0);
+  const reqSeqRef = useRef<number>(0);
+  const taskGenerationRef = useRef<Record<string, number>>({});
+  const activeChecksRef = useRef<Map<string, number>>(new Map());
+  const activeRunsRef = useRef<Map<string, number>>(new Map());
+  const latestStatusSeqRef = useRef<Map<string, number>>(new Map());
+  const latestRunSeqRef = useRef<Map<string, number>>(new Map());
+  const deletingTaskRef = useRef<boolean>(false);
 
-  // Global error
-  const [error, setError] = useState<string | null>(null);
-
-  // Track if status has been checked for current task
-  const [hasCheckedStatus, setHasCheckedStatus] = useState<boolean>(false);
-
-  // Load tasks on mount
   useEffect(() => {
-    loadTasks();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const updateTaskState = useCallback((taskId: string, updater: (prev: TaskRuntimeState) => TaskRuntimeState) => {
+    if (!isMountedRef.current) return;
+    setTaskStates((prev) => {
+      const current = prev[taskId] || EMPTY_TASK_STATE;
+      const next = updater(current);
+      if (next === current) return prev;
+      return { ...prev, [taskId]: next };
+    });
+  }, []);
+
+  const invalidateTaskState = useCallback((taskId: string) => {
+    taskGenerationRef.current[taskId] = (taskGenerationRef.current[taskId] || 0) + 1;
+    const prefix = `${taskId}\0`;
+    for (const key of Array.from(activeChecksRef.current.keys())) {
+      if (key.startsWith(prefix)) activeChecksRef.current.delete(key);
+    }
+    for (const key of Array.from(activeRunsRef.current.keys())) {
+      if (key.startsWith(prefix)) activeRunsRef.current.delete(key);
+    }
+    for (const key of Array.from(latestStatusSeqRef.current.keys())) {
+      if (key.startsWith(prefix)) latestStatusSeqRef.current.delete(key);
+    }
+    for (const key of Array.from(latestRunSeqRef.current.keys())) {
+      if (key.startsWith(prefix)) latestRunSeqRef.current.delete(key);
+    }
+    setTaskStates((prev) => {
+      if (!(taskId in prev)) return prev;
+      const next = { ...prev };
+      delete next[taskId];
+      return next;
+    });
   }, []);
 
   // Initialize or externally sync selected nodes when initialNode or managedNodes changes
   useEffect(() => {
     const nodeParam = initialNode || "";
-    if (hasInitializedNodesRef.current && lastSetNodeParamRef.current === nodeParam) {
+    const managedSet = new Set(managedNodes.map((n) => n.name));
+
+    if (!hasInitializedNodesRef.current) {
+      if (managedNodes.length === 0) {
+        return;
+      }
+      if (initialNode) {
+        const requested = Array.from(
+          new Set(
+            initialNode
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean),
+          ),
+        );
+        const valid = requested.filter((name) => managedSet.has(name));
+        setSelectedNodes(valid);
+      } else {
+        setSelectedNodes([]);
+      }
+      lastSetNodeParamRef.current = nodeParam;
+      hasInitializedNodesRef.current = true;
       return;
     }
 
-    setError(null);
-    setStatuses({});
-    setRunResults({});
-    setCheckingNodes({});
-    setRunningNodes({});
-    setActiveLogNode(null);
-    setSelectedTag("All");
-    setHasCheckedStatus(false);
-
-    // Default selected nodes: initialNode (comma-separated) if provided and managed, otherwise none
-    if (initialNode) {
-      const requested = initialNode
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const valid = requested.filter((name) => managedNodes.some((n) => n.name === name));
-      setSelectedNodes(valid);
-    } else {
-      setSelectedNodes([]);
+    if (lastSetNodeParamRef.current !== nodeParam) {
+      lastSetNodeParamRef.current = nodeParam;
+      if (initialNode) {
+        const requested = Array.from(
+          new Set(
+            initialNode
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean),
+          ),
+        );
+        const valid = requested.filter((name) => managedSet.has(name));
+        setSelectedNodes(valid);
+      } else {
+        setSelectedNodes([]);
+      }
+      return;
     }
 
-    if (managedNodes.length > 0) {
-      hasInitializedNodesRef.current = true;
-    }
+    // Prune any selected nodes that were removed from managedNodes
+    setSelectedNodes((prev) => {
+      const next = prev.filter((name) => managedSet.has(name));
+      return next.length === prev.length ? prev : next;
+    });
   }, [initialNode, managedNodes]);
+
+  // Reset tag filter if the currently selected tag no longer exists
+  useEffect(() => {
+    if (selectedTag !== "All" && !uniqueTags.includes(selectedTag)) {
+      setSelectedTag("All");
+    }
+  }, [selectedTag, uniqueTags]);
 
   // Live sync current selected nodes to the URL "node" query string via replaceState
   useEffect(() => {
@@ -163,7 +256,7 @@ export const DeviceHelperModal: React.FC<DeviceHelperModalProps> = ({ nodes, ini
     const nextNodeParam = selectedNodes.join(",");
     lastSetNodeParamRef.current = nextNodeParam;
 
-    setSearchParams(
+    setSearchParamsRef.current(
       (prev) => {
         if (nextNodeParam) {
           if (prev.get("node") === nextNodeParam) return prev;
@@ -179,41 +272,43 @@ export const DeviceHelperModal: React.FC<DeviceHelperModalProps> = ({ nodes, ini
       },
       { replace: true },
     );
-  }, [selectedNodes, setSearchParams]);
+  }, [selectedNodes]);
 
-  const handleSelectTask = useCallback(
-    (taskId: string) => {
-      setSelectedTaskId(taskId);
-      lastSetTaskIdRef.current = taskId;
-      setSearchParams(
-        (prev) => {
-          if (taskId) {
-            if (prev.has("taskId") && !prev.has("task")) {
-              if (prev.get("taskId") === taskId) return prev;
-              const next = new URLSearchParams(prev);
-              next.set("taskId", taskId);
-              return next;
-            }
-            if (prev.get("task") === taskId && !prev.has("taskId")) {
-              return prev;
-            }
+  const handleSelectTask = useCallback((taskId: string) => {
+    setSelectedTaskId(taskId);
+    lastSetTaskIdRef.current = taskId;
+    setSearchParamsRef.current(
+      (prev) => {
+        if (taskId) {
+          if (prev.has("taskId") && !prev.has("task")) {
+            if (prev.get("taskId") === taskId) return prev;
             const next = new URLSearchParams(prev);
-            next.set("task", taskId);
-            next.delete("taskId");
-            return next;
-          } else {
-            if (!prev.has("task") && !prev.has("taskId")) return prev;
-            const next = new URLSearchParams(prev);
-            next.delete("task");
-            next.delete("taskId");
+            next.set("taskId", taskId);
             return next;
           }
-        },
-        { replace: true },
-      );
-    },
-    [setSearchParams],
-  );
+          if (prev.get("task") === taskId && !prev.has("taskId")) {
+            return prev;
+          }
+          const next = new URLSearchParams(prev);
+          next.set("task", taskId);
+          next.delete("taskId");
+          return next;
+        } else {
+          if (!prev.has("task") && !prev.has("taskId")) return prev;
+          const next = new URLSearchParams(prev);
+          next.delete("task");
+          next.delete("taskId");
+          return next;
+        }
+      },
+      { replace: true },
+    );
+  }, []);
+
+  // Track currently selected task in a ref so async callbacks and memoized filters
+  // always observe the latest selection without stale closures.
+  const selectedTaskIdRef = useRef(selectedTaskId);
+  selectedTaskIdRef.current = selectedTaskId;
 
   // Sync selected task if URL query params change (e.g. browser back/forward or external navigation)
   useEffect(() => {
@@ -227,53 +322,100 @@ export const DeviceHelperModal: React.FC<DeviceHelperModalProps> = ({ nodes, ini
         setSelectedTaskId(CUSTOM_TASK_HELP_ID);
       } else if (tasks.length === 0 || tasks.some((t) => t.id === paramTask)) {
         setSelectedTaskId(paramTask);
+      } else if (tasks.length > 0) {
+        handleSelectTask(tasks[0].id);
       }
     }
-  }, [searchParams, tasks]);
+  }, [searchParams, tasks, handleSelectTask]);
 
-  const loadTasks = async () => {
+  const loadTasks = useCallback(async () => {
+    const reqId = ++loadTasksSeqRef.current;
     setLoadingTasks(true);
+    setGlobalError(null);
     try {
       const data = await api.getTasks();
+      if (!isMountedRef.current || reqId !== loadTasksSeqRef.current) return;
+
       setTasks(data);
-      if (data.length > 0) {
-        const urlTask = searchParams.get("task") || searchParams.get("taskId") || initialTaskId || "";
-        if (urlTask === CUSTOM_TASK_HELP_ID || urlTask === "+task") {
-          setSelectedTaskId(CUSTOM_TASK_HELP_ID);
-          lastSetTaskIdRef.current = CUSTOM_TASK_HELP_ID;
-          if (!searchParams.get("task") && !searchParams.get("taskId")) {
-            handleSelectTask(CUSTOM_TASK_HELP_ID);
-          }
-        } else {
-          const matched = data.find((t) => t.id === urlTask);
-          if (matched) {
-            setSelectedTaskId(matched.id);
-            lastSetTaskIdRef.current = matched.id;
-            if (!searchParams.get("task") && !searchParams.get("taskId")) {
-              handleSelectTask(matched.id);
-            }
+
+      // Drop runtime state for any tasks that no longer exist on the server
+      const validIds = new Set(data.map((t) => t.id));
+      setTaskStates((prev) => {
+        let changed = false;
+        const next: Record<string, TaskRuntimeState> = {};
+        for (const [id, st] of Object.entries(prev)) {
+          if (validIds.has(id)) {
+            next[id] = st;
           } else {
-            const firstTaskId = data[0].id;
-            setSelectedTaskId(firstTaskId);
-            lastSetTaskIdRef.current = firstTaskId;
-            handleSelectTask(firstTaskId);
+            changed = true;
           }
         }
+        return changed ? next : prev;
+      });
+
+      const currentParams = searchParamsRef.current;
+      const desiredTask =
+        selectedTaskIdRef.current ||
+        currentParams.get("task") ||
+        currentParams.get("taskId") ||
+        initialTaskIdRef.current ||
+        "";
+
+      if (desiredTask === CUSTOM_TASK_HELP_ID || desiredTask === "+task") {
+        setSelectedTaskId(CUSTOM_TASK_HELP_ID);
+        lastSetTaskIdRef.current = CUSTOM_TASK_HELP_ID;
+        if (!currentParams.get("task") && !currentParams.get("taskId")) {
+          handleSelectTask(CUSTOM_TASK_HELP_ID);
+        }
+      } else if (data.length > 0) {
+        const matched = data.find((t) => t.id === desiredTask);
+        if (matched) {
+          setSelectedTaskId(matched.id);
+          lastSetTaskIdRef.current = matched.id;
+          if (!currentParams.get("task") && !currentParams.get("taskId")) {
+            handleSelectTask(matched.id);
+          }
+        } else {
+          const firstTaskId = data[0].id;
+          setSelectedTaskId(firstTaskId);
+          lastSetTaskIdRef.current = firstTaskId;
+          handleSelectTask(firstTaskId);
+        }
+      } else {
+        setSelectedTaskId("");
+        lastSetTaskIdRef.current = "";
+        handleSelectTask("");
       }
     } catch (err: unknown) {
+      if (!isMountedRef.current || reqId !== loadTasksSeqRef.current) return;
       const e = err as Error;
-      setError(e.message || "Failed to fetch helper tasks");
+      setGlobalError(e.message || "Failed to fetch helper tasks");
     } finally {
-      setLoadingTasks(false);
+      if (isMountedRef.current && reqId === loadTasksSeqRef.current) {
+        setLoadingTasks(false);
+      }
     }
-  };
+  }, [handleSelectTask]);
+
+  // Load tasks on mount
+  useEffect(() => {
+    void loadTasks();
+  }, [loadTasks]);
 
   const isCustomTaskHelp = selectedTaskId === CUSTOM_TASK_HELP_ID;
 
   const selectedTask = useMemo(() => {
     if (isCustomTaskHelp) return null;
-    return tasks.find((t) => t.id === selectedTaskId) || tasks[0] || null;
+    return tasks.find((t) => t.id === selectedTaskId) || null;
   }, [tasks, selectedTaskId, isCustomTaskHelp]);
+
+  const currentTaskState: TaskRuntimeState = useMemo(() => {
+    if (!selectedTask) return EMPTY_TASK_STATE;
+    return taskStates[selectedTask.id] || EMPTY_TASK_STATE;
+  }, [selectedTask, taskStates]);
+
+  const { statuses, checkingNodes, runResults, runningNodes, activeLogNode, error, hasCheckedStatus } =
+    currentTaskState;
 
   // Optional task selector: restricts the nodes this task can run on. A task
   // without a selector targets no device (an empty selector matches nothing;
@@ -302,29 +444,37 @@ export const DeviceHelperModal: React.FC<DeviceHelperModalProps> = ({ nodes, ini
   const [deletingTask, setDeletingTask] = useState<boolean>(false);
 
   const handleDeleteCustomTask = async (taskId: string) => {
+    if (deletingTaskRef.current) return;
+    deletingTaskRef.current = true;
     setDeletingTask(true);
-    setError(null);
+    setGlobalError(null);
     try {
       await api.deleteCustomTask(taskId);
+      if (!isMountedRef.current) return;
+
+      invalidateTaskState(taskId);
       setConfirmDeleteTask(null);
-      await loadTasks();
-      if (selectedTaskId === taskId) {
-        setSelectedTaskId(CUSTOM_TASK_HELP_ID);
+
+      // Only switch away if the user is still viewing the deleted task;
+      // switch BEFORE reloading tasks so loadTasks preserves the selection cleanly.
+      if (selectedTaskIdRef.current === taskId) {
+        setSourceModalOpen(false);
+        selectedTaskIdRef.current = CUSTOM_TASK_HELP_ID;
         handleSelectTask(CUSTOM_TASK_HELP_ID);
       }
+
+      await loadTasks();
     } catch (err: unknown) {
+      if (!isMountedRef.current) return;
       const e = err as Error;
-      setError(e.message || `Failed to delete task ${taskId}`);
+      setGlobalError(e.message || `Failed to delete task ${taskId}`);
     } finally {
-      setDeletingTask(false);
+      deletingTaskRef.current = false;
+      if (isMountedRef.current) {
+        setDeletingTask(false);
+      }
     }
   };
-
-  // Track currently selected task in a ref so the displayed filtered task list is a memoized value
-  // that only recalculates when taskFilter or tasks changes.
-  // Selecting another task in the sidebar does not re-trigger filtering, preventing layout shifts.
-  const selectedTaskIdRef = useRef(selectedTaskId);
-  selectedTaskIdRef.current = selectedTaskId;
 
   // Filter displayed tasks by name or description (or ID).
   // The active task at the time of typing/changing the filter is retained in the list so current selection remains visible.
@@ -365,16 +515,6 @@ export const DeviceHelperModal: React.FC<DeviceHelperModalProps> = ({ nodes, ini
     );
   }, [taskFilter]);
 
-  // When selected task changes, optionally clear old statuses or keep
-  useEffect(() => {
-    if (selectedTaskId) {
-      setStatuses({});
-      setRunResults({});
-      setActiveLogNode(null);
-      setHasCheckedStatus(false);
-    }
-  }, [selectedTaskId]);
-
   // A task selector automatically deselects nodes outside the task scope.
   useEffect(() => {
     if (!selectedTask) return;
@@ -408,72 +548,196 @@ export const DeviceHelperModal: React.FC<DeviceHelperModalProps> = ({ nodes, ini
     setSelectedNodes((prev) => (prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name]));
   };
 
+  // Internal status check bound to an explicit taskId so results always land on
+  // the originating task and stale/duplicate responses cannot clobber newer state.
+  const checkStatusForTask = useCallback(
+    async (taskId: string, rawTarget: string[]) => {
+      const target = Array.from(new Set(rawTarget)).filter((nodeName) => {
+        const key = makeNodeKey(taskId, nodeName);
+        return !activeChecksRef.current.has(key) && !activeRunsRef.current.has(key);
+      });
+      if (target.length === 0) return;
+
+      const taskGen = taskGenerationRef.current[taskId] || 0;
+      const reqId = ++reqSeqRef.current;
+
+      target.forEach((nodeName) => {
+        const key = makeNodeKey(taskId, nodeName);
+        activeChecksRef.current.set(key, reqId);
+        latestStatusSeqRef.current.set(key, reqId);
+      });
+
+      updateTaskState(taskId, (prev) => {
+        const nextChecking = { ...prev.checkingNodes };
+        target.forEach((nodeName) => {
+          nextChecking[nodeName] = true;
+        });
+        return {
+          ...prev,
+          checkingNodes: nextChecking,
+          error: null,
+        };
+      });
+
+      try {
+        const res = await api.checkTaskStatus(taskId, target);
+        if (!isMountedRef.current || (taskGenerationRef.current[taskId] || 0) !== taskGen) return;
+
+        const entries = Object.entries(res || {});
+        const accepted: Record<string, TaskStatusResult> = {};
+        for (const [nodeName, statusResult] of entries) {
+          const key = makeNodeKey(taskId, nodeName);
+          const latestSeq = latestStatusSeqRef.current.get(key);
+          if (latestSeq === undefined || latestSeq === reqId) {
+            accepted[nodeName] = statusResult;
+          }
+        }
+
+        if (Object.keys(accepted).length > 0) {
+          updateTaskState(taskId, (prev) => ({
+            ...prev,
+            statuses: { ...prev.statuses, ...accepted },
+            hasCheckedStatus: true,
+          }));
+        }
+      } catch (err: unknown) {
+        if (!isMountedRef.current || (taskGenerationRef.current[taskId] || 0) !== taskGen) return;
+        const e = err as Error;
+        updateTaskState(taskId, (prev) => ({
+          ...prev,
+          error: e.message || "Status check failed",
+        }));
+      } finally {
+        target.forEach((nodeName) => {
+          const key = makeNodeKey(taskId, nodeName);
+          if (activeChecksRef.current.get(key) === reqId) {
+            activeChecksRef.current.delete(key);
+          }
+        });
+
+        if (isMountedRef.current && (taskGenerationRef.current[taskId] || 0) === taskGen) {
+          updateTaskState(taskId, (prev) => {
+            const nextChecking = { ...prev.checkingNodes };
+            let changed = false;
+            target.forEach((nodeName) => {
+              const key = makeNodeKey(taskId, nodeName);
+              if (!activeChecksRef.current.has(key) && nodeName in nextChecking) {
+                delete nextChecking[nodeName];
+                changed = true;
+              }
+            });
+            return changed ? { ...prev, checkingNodes: nextChecking } : prev;
+          });
+        }
+      }
+    },
+    [updateTaskState],
+  );
+
   // Run status check on selected nodes (or specific node)
   const handleCheckStatus = async (targetNodes?: string[]) => {
     if (!selectedTask) return;
     const target = (targetNodes || selectedNodes).filter((name) => selectorMatchedSet.has(name));
     if (target.length === 0) return;
-
-    // Mark checking state
-    const newChecking: Record<string, boolean> = { ...checkingNodes };
-    target.forEach((n) => {
-      newChecking[n] = true;
-    });
-    setCheckingNodes(newChecking);
-    setError(null);
-
-    try {
-      const res = await api.checkTaskStatus(selectedTask.id, target);
-      setStatuses((prev) => ({ ...prev, ...res }));
-      if (res && Object.keys(res).length > 0) {
-        setHasCheckedStatus(true);
-      }
-    } catch (err: unknown) {
-      const e = err as Error;
-      setError(e.message || "Status check failed");
-    } finally {
-      setCheckingNodes((prev) => {
-        const next = { ...prev };
-        target.forEach((n) => delete next[n]);
-        return next;
-      });
-    }
+    await checkStatusForTask(selectedTask.id, target);
   };
 
   // Run task on selected nodes (or specific node)
   const handleRunTask = async (targetNodes?: string[]) => {
     if (!selectedTask) return;
-    const target = (targetNodes || selectedNodes).filter((name) => selectorMatchedSet.has(name));
+    const taskId = selectedTask.id;
+    const target = Array.from(
+      new Set((targetNodes || selectedNodes).filter((name) => selectorMatchedSet.has(name))),
+    ).filter((nodeName) => {
+      const key = makeNodeKey(taskId, nodeName);
+      return !activeRunsRef.current.has(key) && !activeChecksRef.current.has(key);
+    });
     if (target.length === 0) return;
 
-    // Mark running state
-    const newRunning: Record<string, boolean> = { ...runningNodes };
-    target.forEach((n) => {
-      newRunning[n] = true;
+    const taskGen = taskGenerationRef.current[taskId] || 0;
+    const reqId = ++reqSeqRef.current;
+
+    target.forEach((nodeName) => {
+      const key = makeNodeKey(taskId, nodeName);
+      activeRunsRef.current.set(key, reqId);
+      latestRunSeqRef.current.set(key, reqId);
     });
-    setRunningNodes(newRunning);
-    setError(null);
 
-    // Default active log to first node
-    if (target.length > 0) {
-      setActiveLogNode(target[0]);
-    }
-
-    try {
-      const res = await api.runTask(selectedTask.id, target);
-      setRunResults((prev) => ({ ...prev, ...res }));
-
-      // Automatically re-check status for updated nodes
-      handleCheckStatus(target);
-    } catch (err: unknown) {
-      const e = err as Error;
-      setError(e.message || "Task execution failed");
-    } finally {
-      setRunningNodes((prev) => {
-        const next = { ...prev };
-        target.forEach((n) => delete next[n]);
-        return next;
+    updateTaskState(taskId, (prev) => {
+      const nextRunning = { ...prev.runningNodes };
+      target.forEach((nodeName) => {
+        nextRunning[nodeName] = true;
       });
+      return {
+        ...prev,
+        runningNodes: nextRunning,
+        error: null,
+      };
+    });
+
+    let shouldRecheck = false;
+    try {
+      const res = await api.runTask(taskId, target);
+      if (!isMountedRef.current || (taskGenerationRef.current[taskId] || 0) !== taskGen) return;
+
+      const entries = Object.entries(res || {});
+      const accepted: Record<string, TaskRunResult> = {};
+      for (const [nodeName, runResult] of entries) {
+        const key = makeNodeKey(taskId, nodeName);
+        const latestSeq = latestRunSeqRef.current.get(key);
+        if (latestSeq === undefined || latestSeq === reqId) {
+          accepted[nodeName] = runResult;
+        }
+      }
+
+      if (Object.keys(accepted).length > 0) {
+        updateTaskState(taskId, (prev) => {
+          const nextRunResults = { ...prev.runResults, ...accepted };
+          const nextActiveLog = target.find((n) => n in accepted) || Object.keys(accepted)[0] || prev.activeLogNode;
+          return {
+            ...prev,
+            runResults: nextRunResults,
+            activeLogNode: nextActiveLog,
+          };
+        });
+      }
+
+      shouldRecheck = true;
+    } catch (err: unknown) {
+      if (!isMountedRef.current || (taskGenerationRef.current[taskId] || 0) !== taskGen) return;
+      const e = err as Error;
+      updateTaskState(taskId, (prev) => ({
+        ...prev,
+        error: e.message || "Task execution failed",
+      }));
+    } finally {
+      target.forEach((nodeName) => {
+        const key = makeNodeKey(taskId, nodeName);
+        if (activeRunsRef.current.get(key) === reqId) {
+          activeRunsRef.current.delete(key);
+        }
+      });
+
+      if (isMountedRef.current && (taskGenerationRef.current[taskId] || 0) === taskGen) {
+        updateTaskState(taskId, (prev) => {
+          const nextRunning = { ...prev.runningNodes };
+          let changed = false;
+          target.forEach((nodeName) => {
+            const key = makeNodeKey(taskId, nodeName);
+            if (!activeRunsRef.current.has(key) && nodeName in nextRunning) {
+              delete nextRunning[nodeName];
+              changed = true;
+            }
+          });
+          return changed ? { ...prev, runningNodes: nextRunning } : prev;
+        });
+
+        // Automatically re-check status for the exact task that ran, after releasing
+        // the running lock so the UI transitions cleanly from Running -> Checking.
+        if (shouldRecheck) {
+          void checkStatusForTask(taskId, target);
+        }
+      }
     }
   };
 
@@ -748,6 +1012,11 @@ export const DeviceHelperModal: React.FC<DeviceHelperModalProps> = ({ nodes, ini
                   ) : (
                     builtInTasks.map((task) => {
                       const isSelected = !isCustomTaskHelp && selectedTask?.id === task.id;
+                      const tState = taskStates[task.id];
+                      const isTaskBusy =
+                        Boolean(tState) &&
+                        (Object.values(tState.runningNodes).some(Boolean) ||
+                          Object.values(tState.checkingNodes).some(Boolean));
                       return (
                         <Box
                           key={task.id}
@@ -769,10 +1038,21 @@ export const DeviceHelperModal: React.FC<DeviceHelperModalProps> = ({ nodes, ini
                             },
                           }}
                         >
-                          <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 0.5 }}>
-                            <Typography variant="subtitle2" sx={{ fontWeight: isSelected ? 700 : 600 }}>
-                              {task.title}
-                            </Typography>
+                          <Box
+                            sx={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              mb: 0.5,
+                              gap: 0.5,
+                            }}
+                          >
+                            <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0 }}>
+                              {isTaskBusy && <CircularProgress size={11} sx={{ flexShrink: 0 }} />}
+                              <Typography variant="subtitle2" sx={{ fontWeight: isSelected ? 700 : 600 }}>
+                                {task.title}
+                              </Typography>
+                            </Box>
                             <Chip size="small" label={task.category} sx={{ fontSize: "0.65rem", height: 18 }} />
                           </Box>
                           <Typography
@@ -834,6 +1114,11 @@ export const DeviceHelperModal: React.FC<DeviceHelperModalProps> = ({ nodes, ini
 
                   {customTasks.map((task) => {
                     const isSelected = !isCustomTaskHelp && selectedTask?.id === task.id;
+                    const tState = taskStates[task.id];
+                    const isTaskBusy =
+                      Boolean(tState) &&
+                      (Object.values(tState.runningNodes).some(Boolean) ||
+                        Object.values(tState.checkingNodes).some(Boolean));
                     return (
                       <Box
                         key={task.id}
@@ -855,10 +1140,24 @@ export const DeviceHelperModal: React.FC<DeviceHelperModalProps> = ({ nodes, ini
                           },
                         }}
                       >
-                        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 0.5 }}>
-                          <Typography variant="subtitle2" sx={{ fontWeight: isSelected ? 700 : 600, color: "#1e1b4b" }}>
-                            {task.title}
-                          </Typography>
+                        <Box
+                          sx={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            mb: 0.5,
+                            gap: 0.5,
+                          }}
+                        >
+                          <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0 }}>
+                            {isTaskBusy && <CircularProgress size={11} sx={{ flexShrink: 0 }} />}
+                            <Typography
+                              variant="subtitle2"
+                              sx={{ fontWeight: isSelected ? 700 : 600, color: "#1e1b4b" }}
+                            >
+                              {task.title}
+                            </Typography>
+                          </Box>
                           <Chip
                             size="small"
                             label={task.category || "Custom"}
@@ -954,6 +1253,11 @@ export const DeviceHelperModal: React.FC<DeviceHelperModalProps> = ({ nodes, ini
             minHeight: { xs: "auto", md: 0 },
           }}
         >
+          {globalError && (
+            <Alert severity="error" sx={{ m: 1, mb: 0 }} onClose={() => setGlobalError(null)}>
+              {globalError}
+            </Alert>
+          )}
           {isCustomTaskHelp ? (
             <CustomTaskHelp
               onRefreshTasks={loadTasks}
@@ -1073,7 +1377,11 @@ export const DeviceHelperModal: React.FC<DeviceHelperModalProps> = ({ nodes, ini
               </Box>
 
               {error && (
-                <Alert severity="error" sx={{ mb: 1 }} onClose={() => setError(null)}>
+                <Alert
+                  severity="error"
+                  sx={{ mb: 1 }}
+                  onClose={() => updateTaskState(selectedTask.id, (prev) => ({ ...prev, error: null }))}
+                >
                   {error}
                 </Alert>
               )}
@@ -1397,12 +1705,22 @@ export const DeviceHelperModal: React.FC<DeviceHelperModalProps> = ({ nodes, ini
                                 <XCircle size={12} color="#f87171" />
                               )
                             }
-                            onClick={() => setActiveLogNode(n)}
+                            onClick={() => updateTaskState(selectedTask.id, (prev) => ({ ...prev, activeLogNode: n }))}
                             sx={{
-                              bgcolor: activeLogNode === n ? "#334155" : "#1e293b",
+                              bgcolor:
+                                (activeLogNode && runResults[activeLogNode]
+                                  ? activeLogNode
+                                  : Object.keys(runResults)[0]) === n
+                                  ? "#334155"
+                                  : "#1e293b",
                               color: "#f8fafc",
                               cursor: "pointer",
-                              border: activeLogNode === n ? "1px solid #38bdf8" : "none",
+                              border:
+                                (activeLogNode && runResults[activeLogNode]
+                                  ? activeLogNode
+                                  : Object.keys(runResults)[0]) === n
+                                  ? "1px solid #38bdf8"
+                                  : "none",
                               fontSize: "0.75rem",
                               height: 22,
                             }}
@@ -1425,25 +1743,29 @@ export const DeviceHelperModal: React.FC<DeviceHelperModalProps> = ({ nodes, ini
                       wordBreak: "break-all",
                     }}
                   >
-                    {activeLogNode && runResults[activeLogNode] ? (
-                      <>
-                        <Box
-                          sx={{
-                            color: runResults[activeLogNode].success ? "#4ade80" : "#f87171",
-                            mb: 0.5,
-                            fontWeight: 600,
-                          }}
-                        >
-                          [{activeLogNode}] {runResults[activeLogNode].success ? "✓ Succeeded" : "✗ Failed"} in{" "}
-                          {runResults[activeLogNode].duration_ms}ms
-                        </Box>
-                        {runResults[activeLogNode].output || "(no output)"}
-                      </>
-                    ) : (
-                      <Typography variant="caption" sx={{ color: "#64748b" }}>
-                        Select a node above to view stdout/stderr output
-                      </Typography>
-                    )}
+                    {(() => {
+                      const displayedLogNode =
+                        activeLogNode && runResults[activeLogNode] ? activeLogNode : Object.keys(runResults)[0] || null;
+                      return displayedLogNode && runResults[displayedLogNode] ? (
+                        <>
+                          <Box
+                            sx={{
+                              color: runResults[displayedLogNode].success ? "#4ade80" : "#f87171",
+                              mb: 0.5,
+                              fontWeight: 600,
+                            }}
+                          >
+                            [{displayedLogNode}] {runResults[displayedLogNode].success ? "✓ Succeeded" : "✗ Failed"} in{" "}
+                            {runResults[displayedLogNode].duration_ms}ms
+                          </Box>
+                          {runResults[displayedLogNode].output || "(no output)"}
+                        </>
+                      ) : (
+                        <Typography variant="caption" sx={{ color: "#64748b" }}>
+                          Select a node above to view stdout/stderr output
+                        </Typography>
+                      );
+                    })()}
                   </Box>
                 </Box>
               )}

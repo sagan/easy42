@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Dialog,
   DialogTitle,
@@ -31,21 +31,37 @@ export const TaskSourceModal: React.FC<TaskSourceModalProps> = ({ open, onClose,
   const [error, setError] = useState<string | null>(null);
   const [selectedFileName, setSelectedFileName] = useState<string>("");
   const [copied, setCopied] = useState<boolean>(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!open || !task) {
+      setSources([]);
+      setSelectedFileName("");
+      setError(null);
+      setCopied(false);
+      setLoading(false);
       return;
     }
 
-    let isMounted = true;
+    let isActive = true;
     setLoading(true);
     setError(null);
     setCopied(false);
+    setSources([]);
+    setSelectedFileName("");
 
     api
       .getTaskSources(task.id)
       .then((data) => {
-        if (!isMounted) return;
+        if (!isActive) return;
         setSources(data);
         if (data.length > 0) {
           // Default to run.sh if present, otherwise first file
@@ -56,26 +72,38 @@ export const TaskSourceModal: React.FC<TaskSourceModalProps> = ({ open, onClose,
         }
       })
       .catch((err: unknown) => {
-        if (!isMounted) return;
+        if (!isActive) return;
         const e = err as Error;
         setError(e.message || "Failed to load task source scripts");
       })
       .finally(() => {
-        if (isMounted) setLoading(false);
+        if (isActive) setLoading(false);
       });
 
     return () => {
-      isMounted = false;
+      isActive = false;
     };
   }, [open, task]);
 
   const activeFile = sources.find((f) => f.name === selectedFileName) || sources[0] || null;
 
   const handleCopy = () => {
-    if (!activeFile) return;
-    navigator.clipboard.writeText(activeFile.content);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (!activeFile || !navigator.clipboard?.writeText) return;
+    navigator.clipboard
+      .writeText(activeFile.content)
+      .then(() => {
+        setCopied(true);
+        if (copyTimerRef.current) {
+          clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = setTimeout(() => {
+          setCopied(false);
+          copyTimerRef.current = null;
+        }, 2000);
+      })
+      .catch(() => {
+        setError("Failed to copy to clipboard");
+      });
   };
 
   const lines = activeFile ? activeFile.content.split("\n") : [];

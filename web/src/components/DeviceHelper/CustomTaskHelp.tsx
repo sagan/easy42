@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Box, Typography, Button, Chip, Paper, TextField, Tooltip, IconButton } from "@mui/material";
 import {
   Sparkles,
@@ -27,6 +27,15 @@ export const CustomTaskHelp: React.FC<CustomTaskHelpProps> = ({ onRefreshTasks, 
   );
   const [copiedPrompt, setCopiedPrompt] = useState<boolean>(false);
   const [copiedQuickstart, setCopiedQuickstart] = useState<boolean>(false);
+  const promptTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const quickstartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (promptTimerRef.current) clearTimeout(promptTimerRef.current);
+      if (quickstartTimerRef.current) clearTimeout(quickstartTimerRef.current);
+    };
+  }, []);
 
   const defaultPrompt = `You are an expert Linux systems administrator and shell script developer. I need you to create a custom task for Easy42 Device Helper.
 
@@ -122,15 +131,33 @@ EOF
 chmod +x ~/.config/easy42/tasks/hello_world/*.sh`;
 
   const handleCopyPrompt = () => {
-    navigator.clipboard.writeText(defaultPrompt);
-    setCopiedPrompt(true);
-    setTimeout(() => setCopiedPrompt(false), 2000);
+    if (!navigator.clipboard?.writeText) return;
+    navigator.clipboard
+      .writeText(defaultPrompt)
+      .then(() => {
+        setCopiedPrompt(true);
+        if (promptTimerRef.current) clearTimeout(promptTimerRef.current);
+        promptTimerRef.current = setTimeout(() => {
+          setCopiedPrompt(false);
+          promptTimerRef.current = null;
+        }, 2000);
+      })
+      .catch(() => {});
   };
 
   const handleCopyQuickstart = () => {
-    navigator.clipboard.writeText(quickstartBash);
-    setCopiedQuickstart(true);
-    setTimeout(() => setCopiedQuickstart(false), 2000);
+    if (!navigator.clipboard?.writeText) return;
+    navigator.clipboard
+      .writeText(quickstartBash)
+      .then(() => {
+        setCopiedQuickstart(true);
+        if (quickstartTimerRef.current) clearTimeout(quickstartTimerRef.current);
+        quickstartTimerRef.current = setTimeout(() => {
+          setCopiedQuickstart(false);
+          quickstartTimerRef.current = null;
+        }, 2000);
+      })
+      .catch(() => {});
   };
 
   return (
