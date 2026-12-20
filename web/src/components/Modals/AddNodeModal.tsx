@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Dialog,
   DialogTitle,
@@ -28,7 +28,6 @@ import {
   Globe,
   Shield,
   Edit2,
-  Tag,
   Network,
   Code,
   FileText,
@@ -45,6 +44,7 @@ import TextFieldWithCopy from "../Common/TextFieldWithCopy";
 import { findInitialNodePosition } from "../../utils/nodePlacement";
 import { useMesh } from "../../context/MeshContext";
 import FreeTextField from "../Common/FreeTextField";
+import TagInput, { normalizeTags } from "../Common/TagInput";
 import { guardDirtyClose } from "../../utils/dialog";
 import DirtyChip from "../Common/DirtyChip";
 
@@ -119,6 +119,16 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
   const mesh = useMesh();
   const effectiveNodes = existingNodes && existingNodes.length > 0 ? existingNodes : (mesh?.nodes ?? []);
   const effectiveBlocks = blocks && blocks.length > 0 ? blocks : (mesh?.blocks ?? []);
+  const existingNodeTags = useMemo(() => {
+    const set = new Set<string>();
+    effectiveNodes.forEach((n) => {
+      n.tags?.forEach((t) => {
+        const trimmed = t.trim();
+        if (trimmed) set.add(trimmed);
+      });
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  }, [effectiveNodes]);
 
   const [sshHost, setSshHost] = useState("");
   const [probing, setProb] = useState(false);
@@ -130,7 +140,7 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
   const [ip6, setIp6] = useState("");
   const [iface, setIface] = useState("lo");
   const [asn, setAsn] = useState<number>(4224420001);
-  const [nodeTags, setNodeTags] = useState("");
+  const [nodeTags, setNodeTags] = useState<string[]>([]);
   const [isExternal, setIsExternal] = useState(false);
   const [isClient, setIsClient] = useState(false);
   const [clientParent, setClientParent] = useState("");
@@ -246,7 +256,7 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
       setCaption(nodeToEdit.caption || "");
       setDescription(nodeToEdit.description || "");
       setNote(nodeToEdit.note || "");
-      setNodeTags(nodeToEdit.tags?.join(", ") || "");
+      setNodeTags(normalizeTags(nodeToEdit.tags || []));
       setTable(nodeToEdit.table ?? 254);
       setExternalTable(nodeToEdit.external_table ?? "");
       setInternetTable(nodeToEdit.internet_table ?? "");
@@ -342,7 +352,7 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
       setCaption("");
       setDescription("");
       setNote("");
-      setNodeTags("");
+      setNodeTags([]);
       setTable(254);
       setExternalTable("");
       setInternetTable("");
@@ -623,10 +633,7 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
     setSaving(true);
     setSaveError(null);
 
-    const parsedTags = nodeTags
-      .split(",")
-      .map((t) => t.trim())
-      .filter(Boolean);
+    const parsedTags = normalizeTags(nodeTags);
 
     let newNode: Node;
 
@@ -1055,12 +1062,14 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
                 fullWidth
               />
 
-              <TextField
-                label="Tags (comma-separated, optional)"
+              <TagInput
+                label="Tags (Optional)"
                 size="small"
                 value={nodeTags}
-                onChange={(e) => setNodeTags(e.target.value)}
+                onChange={setNodeTags}
+                options={existingNodeTags}
                 placeholder="e.g. mobile, laptop"
+                disabled={saving}
                 fullWidth
               />
 
@@ -1459,14 +1468,15 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
               </Box>
 
               <Box>
-                <TextFieldWithCopy
+                <TagInput
                   fullWidth
-                  label="Tags (comma-separated)"
+                  label="Tags (Optional)"
                   size="small"
                   value={nodeTags}
-                  onChange={(e) => setNodeTags(e.target.value)}
+                  onChange={setNodeTags}
+                  options={existingNodeTags}
                   placeholder="e.g. dn42, external, frankfurt"
-                  helperText="Tags for filtering & visualization"
+                  helperText="Select existing tags or type new ones for filtering & visualization"
                   disabled={saving}
                 />
               </Box>
@@ -1738,43 +1748,17 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
                     disabled={saving}
                   />
 
-                  <TextFieldWithCopy
-                    label="Node Tags (comma-separated)"
+                  <TagInput
+                    label="Node Tags (Optional)"
                     size="small"
                     value={nodeTags}
-                    onChange={(e) => setNodeTags(e.target.value)}
+                    onChange={setNodeTags}
+                    options={existingNodeTags}
                     placeholder="e.g. core, eu, gateway"
-                    helperText="Categorize this node for grouping and filtering"
+                    helperText="Select existing tags or type new ones to categorize this node"
                     disabled={saving}
                   />
                 </Box>
-                {nodeTags
-                  .split(",")
-                  .map((t) => t.trim())
-                  .filter(Boolean).length > 0 && (
-                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, mt: 0.75, alignItems: "center" }}>
-                    <Tag size={13} color="#64748B" />
-                    {nodeTags
-                      .split(",")
-                      .map((t) => t.trim())
-                      .filter(Boolean)
-                      .map((tag) => (
-                        <Chip
-                          key={tag}
-                          label={`#${tag}`}
-                          size="small"
-                          sx={{
-                            height: 20,
-                            fontSize: "0.65rem",
-                            fontWeight: 600,
-                            backgroundColor: "rgba(8, 145, 178, 0.08)",
-                            color: "#0891B2",
-                            border: "1px solid rgba(8, 145, 178, 0.25)",
-                          }}
-                        />
-                      ))}
-                  </Box>
-                )}
 
                 <TextFieldWithCopy
                   fullWidth

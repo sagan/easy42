@@ -34,7 +34,6 @@ import {
   TableBody,
   TableContainer,
   TableSortLabel,
-  Checkbox,
   InputAdornment,
   ToggleButton,
   ToggleButtonGroup,
@@ -106,6 +105,7 @@ import { RenameAppModal } from "../components/Modals/RenameAppModal";
 import { SSHKeysTab } from "../components/Apps/SSHKeysTab";
 import { guardDirtyClose } from "../utils/dialog";
 import DirtyChip from "../components/Common/DirtyChip";
+import TagInput, { normalizeTags } from "../components/Common/TagInput";
 
 const DOCKER_SAMPLE = `version: '3.8'
 services:
@@ -223,8 +223,8 @@ const INTERNAL_NODE_VARS = [
   },
 ];
 
-type AppSortField = "name" | "type" | "published" | "enabled";
-const APP_SORT_FIELDS: AppSortField[] = ["name", "type", "published", "enabled"];
+type AppSortField = "name" | "type" | "group" | "enabled";
+const APP_SORT_FIELDS: AppSortField[] = ["name", "type", "group", "enabled"];
 const APP_TYPE_FILTERS = ["all", "docker", "systemd", "cron"] as const;
 
 export const AppsPage: React.FC = () => {
@@ -288,6 +288,8 @@ export const AppsPage: React.FC = () => {
     ? (rawSort as AppSortField)
     : ("name" as AppSortField);
   const sortOrder = (searchParams.get("order") === "desc" ? "desc" : "asc") as "asc" | "desc";
+  const [scriptSortField, setScriptSortField] = useState<"group" | null>(null);
+  const [scriptSortOrder, setScriptSortOrder] = useState<"asc" | "desc">("asc");
 
   // Local search terms (per-tab, synced to that tab's `?search` via replaceState)
   const [search, setSearch] = useState(() => (activeTab === "apps" ? urlSearch : ""));
@@ -550,7 +552,7 @@ export const AppsPage: React.FC = () => {
   const [formName, setFormName] = useState("");
   const [formDesc, setFormDesc] = useState("");
   const [formGroup, setFormGroup] = useState("");
-  const [formTags, setFormTags] = useState("");
+  const [formTags, setFormTags] = useState<string[]>([]);
   const [formNote, setFormNote] = useState("");
   const [formUrl, setFormUrl] = useState("");
   const [formType, setFormType] = useState<"docker" | "systemd" | "cron" | "script">("docker");
@@ -750,7 +752,7 @@ export const AppsPage: React.FC = () => {
     setFormName("");
     setFormDesc("");
     setFormGroup("");
-    setFormTags("");
+    setFormTags([]);
     setFormNote("");
     setNoteEditMode("write");
     setFormUrl("");
@@ -808,7 +810,7 @@ export const AppsPage: React.FC = () => {
     setFormName(app.name);
     setFormDesc(app.description || "");
     setFormGroup(app.group || "");
-    setFormTags((app.tags || []).join(", "));
+    setFormTags(normalizeTags(app.tags || []));
     setFormVersion(app.version || "");
     if (app.artifact) {
       setFormArtifactEnabled(true);
@@ -1098,14 +1100,7 @@ export const AppsPage: React.FC = () => {
         }
       }
 
-      const parsedTags = Array.from(
-        new Set(
-          formTags
-            .split(",")
-            .map((t) => t.trim())
-            .filter(Boolean),
-        ),
-      );
+      const parsedTags = normalizeTags(formTags);
 
       const payload: Partial<App> = {
         name: formName.trim(),
@@ -1664,8 +1659,8 @@ export const AppsPage: React.FC = () => {
           comparison = a.app_type.localeCompare(b.app_type);
           if (comparison === 0) comparison = a.name.localeCompare(b.name, undefined, { numeric: true });
           break;
-        case "published":
-          comparison = Number(Boolean(a.published)) - Number(Boolean(b.published));
+        case "group":
+          comparison = (a.group || "").localeCompare(b.group || "", undefined, { numeric: true, sensitivity: "base" });
           if (comparison === 0) comparison = a.name.localeCompare(b.name, undefined, { numeric: true });
           break;
         case "enabled":
@@ -1679,6 +1674,30 @@ export const AppsPage: React.FC = () => {
     });
     return list;
   }, [filteredApps, sortField, sortOrder]);
+
+  const handleRequestScriptSort = useCallback(
+    (field: "group") => {
+      const isAsc = scriptSortField === field && scriptSortOrder === "asc";
+      setScriptSortField(field);
+      setScriptSortOrder(isAsc ? "desc" : "asc");
+    },
+    [scriptSortField, scriptSortOrder],
+  );
+
+  const sortedScripts = useMemo(() => {
+    const list = [...filteredScripts];
+    if (!scriptSortField) return list;
+    list.sort((a, b) => {
+      const favA = isFavourite(a.tags) ? 1 : 0;
+      const favB = isFavourite(b.tags) ? 1 : 0;
+      if (favA !== favB) return favB - favA;
+      let comparison = (a.group || "").localeCompare(b.group || "", undefined, { numeric: true, sensitivity: "base" });
+      if (comparison === 0)
+        comparison = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+      return scriptSortOrder === "asc" ? comparison : -comparison;
+    });
+    return list;
+  }, [filteredScripts, scriptSortField, scriptSortOrder]);
 
   const isFiltering = Boolean(
     search.trim() || typeFilter !== "all" || nodeFilter !== "all" || groupFilter !== "all" || tagFilter !== "all",
@@ -2518,9 +2537,7 @@ export const AppsPage: React.FC = () => {
                         </MenuItem>
                       );
                     })}
-                    {ungroupedAppsCount > 0 && (
-                      <MenuItem value="ungrouped">Ungrouped ({ungroupedAppsCount})</MenuItem>
-                    )}
+                    {ungroupedAppsCount > 0 && <MenuItem value="ungrouped">Ungrouped ({ungroupedAppsCount})</MenuItem>}
                   </Select>
                 </FormControl>
               )}
@@ -2767,6 +2784,18 @@ export const AppsPage: React.FC = () => {
                         App
                       </TableSortLabel>
                     </TableCell>
+                    <TableCell
+                      sortDirection={sortField === "group" ? sortOrder : false}
+                      sx={{ fontWeight: 800, color: "#475569", minWidth: 130 }}
+                    >
+                      <TableSortLabel
+                        active={sortField === "group"}
+                        direction={sortField === "group" ? sortOrder : "asc"}
+                        onClick={() => handleRequestSort("group")}
+                      >
+                        Group
+                      </TableSortLabel>
+                    </TableCell>
                     <TableCell sx={{ fontWeight: 800, color: "#475569", minWidth: 220 }}>Description</TableCell>
                     <TableCell
                       sortDirection={sortField === "type" ? sortOrder : false}
@@ -2782,23 +2811,6 @@ export const AppsPage: React.FC = () => {
                     </TableCell>
                     <TableCell sx={{ fontWeight: 800, color: "#475569", minWidth: 220 }}>Homepage URL</TableCell>
                     <TableCell sx={{ fontWeight: 800, color: "#475569", minWidth: 240 }}>Target Nodes</TableCell>
-                    <TableCell
-                      sortDirection={sortField === "published" ? sortOrder : false}
-                      sx={{
-                        fontWeight: 800,
-                        color: "#475569",
-                        minWidth: 110,
-                        textAlign: "center",
-                      }}
-                    >
-                      <TableSortLabel
-                        active={sortField === "published"}
-                        direction={sortField === "published" ? sortOrder : "asc"}
-                        onClick={() => handleRequestSort("published")}
-                      >
-                        Published
-                      </TableSortLabel>
-                    </TableCell>
                     <TableCell
                       sortDirection={sortField === "enabled" ? sortOrder : false}
                       sx={{
@@ -2838,9 +2850,13 @@ export const AppsPage: React.FC = () => {
                         key={app.id}
                         hover
                         sx={{
-                          "&:hover": { bgcolor: "#F8FAFC" },
+                          bgcolor: !app.published ? "#F8FAFC" : undefined,
+                          opacity: !app.published ? 0.65 : 1,
+                          filter: !app.published ? "grayscale(0.55)" : "none",
+                          "&:hover": { bgcolor: !app.published ? "#F1F5F9" : "#F8FAFC" },
                           "& td": { borderColor: "#F1F5F9" },
                           verticalAlign: "top",
+                          transition: "opacity 0.15s ease, background-color 0.15s ease",
                         }}
                       >
                         {/* App */}
@@ -2968,6 +2984,42 @@ export const AppsPage: React.FC = () => {
                           </Box>
                         </TableCell>
 
+                        {/* Group */}
+                        <TableCell>
+                          {app.group ? (
+                            <Tooltip title={`Filter by group: ${app.group}`} arrow>
+                              <Chip
+                                size="small"
+                                label={app.group}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleSelectGroup(app.group!);
+                                }}
+                                sx={{
+                                  height: 22,
+                                  fontSize: "0.72rem",
+                                  fontWeight: 600,
+                                  bgcolor:
+                                    groupFilter.toLowerCase() === app.group.trim().toLowerCase()
+                                      ? "#E0E7FF"
+                                      : "#F1F5F9",
+                                  color:
+                                    groupFilter.toLowerCase() === app.group.trim().toLowerCase()
+                                      ? "#4338CA"
+                                      : "#475569",
+                                  border: "1px solid #E2E8F0",
+                                  cursor: "pointer",
+                                  "&:hover": { bgcolor: "#E2E8F0" },
+                                }}
+                              />
+                            </Tooltip>
+                          ) : (
+                            <Typography variant="caption" sx={{ color: "#CBD5E1" }}>
+                              —
+                            </Typography>
+                          )}
+                        </TableCell>
+
                         {/* Description */}
                         <TableCell>
                           <Typography
@@ -3076,8 +3128,7 @@ export const AppsPage: React.FC = () => {
                                       height: 20,
                                       fontSize: "0.68rem",
                                       fontWeight: 600,
-                                      bgcolor:
-                                        tagFilter.toLowerCase() === tag.toLowerCase() ? "#E0E7FF" : "#EEF2FF",
+                                      bgcolor: tagFilter.toLowerCase() === tag.toLowerCase() ? "#E0E7FF" : "#EEF2FF",
                                       color: "#4338CA",
                                       border: "1px solid #C7D2FE",
                                       cursor: "pointer",
@@ -3237,61 +3288,23 @@ export const AppsPage: React.FC = () => {
                           </Box>
                         </TableCell>
 
-                        {/* Published */}
-                        <TableCell align="center">
-                          <FormControlLabel
-                            title={
-                              app.published
-                                ? "Published (app deployed to nodes on sync)"
-                                : "Draft (app will not be deployed to nodes)"
-                            }
-                            control={
-                              <Checkbox
-                                size="small"
-                                checked={Boolean(app.published)}
-                                disabled={Boolean(togglingPublishedAppIds[app.id])}
-                                onChange={() => handleTogglePublished(app)}
-                                sx={{
-                                  p: 0.4,
-                                  color: "#94A3B8",
-                                  "&.Mui-checked": { color: "#059669" },
-                                }}
-                              />
-                            }
-                            label={
-                              <Typography
-                                variant="caption"
-                                sx={{
-                                  fontWeight: 600,
-                                  fontSize: "0.75rem",
-                                  color: app.published ? "#059669" : "#64748B",
-                                  userSelect: "none",
-                                }}
-                              >
-                                {app.published ? "Yes" : "Draft"}
-                              </Typography>
-                            }
-                            sx={{ m: 0 }}
-                          />
-                        </TableCell>
-
                         {/* Enabled */}
                         <TableCell align="center">
                           <FormControlLabel
                             title={
-                              app.enabled ? "Enabled (service runs on node)" : "Disabled (service stopped on node)"
+                              !app.published
+                                ? "Draft app (publish in Edit dialog to enable)"
+                                : app.enabled
+                                  ? "Enabled (service runs on node)"
+                                  : "Disabled (service stopped on node)"
                             }
                             control={
-                              <Checkbox
+                              <Switch
                                 size="small"
                                 checked={app.enabled}
-                                disabled={Boolean(togglingAppIds[app.id])}
+                                disabled={!app.published || Boolean(togglingAppIds[app.id])}
                                 onChange={() => handleToggleApp(app)}
-                                sx={{
-                                  p: 0.4,
-                                  color: "#94A3B8",
-                                  "&.Mui-checked": { color: "#4F46E5" },
-                                }}
+                                color="primary"
                               />
                             }
                             label={
@@ -3300,14 +3313,14 @@ export const AppsPage: React.FC = () => {
                                 sx={{
                                   fontWeight: 600,
                                   fontSize: "0.75rem",
-                                  color: app.enabled ? "#4F46E5" : "#64748B",
+                                  color: !app.published ? "#94A3B8" : app.enabled ? "#4F46E5" : "#64748B",
                                   userSelect: "none",
                                 }}
                               >
                                 {app.enabled ? "On" : "Off"}
                               </Typography>
                             }
-                            sx={{ m: 0 }}
+                            sx={{ m: 0, gap: 0.25 }}
                           />
                         </TableCell>
 
@@ -3398,7 +3411,10 @@ export const AppsPage: React.FC = () => {
                     onClick={() => setDetailsApp(app)}
                     sx={{
                       borderRadius: "14px",
-                      border: "1px solid #E2E8F0",
+                      border: !app.published ? "1px dashed #CBD5E1" : "1px solid #E2E8F0",
+                      bgcolor: !app.published ? "#F8FAFC" : "#FFFFFF",
+                      opacity: !app.published ? 0.68 : 1,
+                      filter: !app.published ? "grayscale(0.55)" : "none",
                       height: "100%",
                       display: "flex",
                       flexDirection: "column",
@@ -3546,6 +3562,19 @@ export const AppsPage: React.FC = () => {
                                   />
                                 </Tooltip>
                               )}
+                              {!app.published && (
+                                <Chip
+                                  size="small"
+                                  label="Draft"
+                                  sx={{
+                                    height: 20,
+                                    fontSize: "0.68rem",
+                                    fontWeight: 700,
+                                    bgcolor: "#E2E8F0",
+                                    color: "#475569",
+                                  }}
+                                />
+                              )}
                               {app.group && (
                                 <Tooltip title={`Filter by group: ${app.group}`} arrow>
                                   <Chip
@@ -3559,8 +3588,14 @@ export const AppsPage: React.FC = () => {
                                       height: 20,
                                       fontSize: "0.68rem",
                                       fontWeight: 600,
-                                      bgcolor: "#F1F5F9",
-                                      color: "#475569",
+                                      bgcolor:
+                                        groupFilter.toLowerCase() === app.group.trim().toLowerCase()
+                                          ? "#E0E7FF"
+                                          : "#F1F5F9",
+                                      color:
+                                        groupFilter.toLowerCase() === app.group.trim().toLowerCase()
+                                          ? "#4338CA"
+                                          : "#475569",
                                       border: "1px solid #E2E8F0",
                                       cursor: "pointer",
                                       "&:hover": { bgcolor: "#E2E8F0" },
@@ -3583,8 +3618,7 @@ export const AppsPage: React.FC = () => {
                                         height: 20,
                                         fontSize: "0.68rem",
                                         fontWeight: 600,
-                                        bgcolor:
-                                          tagFilter.toLowerCase() === tag.toLowerCase() ? "#E0E7FF" : "#EEF2FF",
+                                        bgcolor: tagFilter.toLowerCase() === tag.toLowerCase() ? "#E0E7FF" : "#EEF2FF",
                                         color: "#4338CA",
                                         border: "1px solid #C7D2FE",
                                         cursor: "pointer",
@@ -3612,54 +3646,19 @@ export const AppsPage: React.FC = () => {
                         >
                           <FormControlLabel
                             title={
-                              app.published
-                                ? "Published (app deployed to nodes on sync)"
-                                : "Draft (app will not be deployed to nodes)"
+                              !app.published
+                                ? "Draft app (publish in Edit dialog to enable)"
+                                : app.enabled
+                                  ? "Enabled (service runs on node)"
+                                  : "Disabled (service stopped on node)"
                             }
                             control={
-                              <Checkbox
-                                size="small"
-                                checked={Boolean(app.published)}
-                                disabled={Boolean(togglingPublishedAppIds[app.id])}
-                                onChange={() => handleTogglePublished(app)}
-                                sx={{
-                                  p: 0.4,
-                                  color: "#94A3B8",
-                                  "&.Mui-checked": { color: "#059669" },
-                                }}
-                              />
-                            }
-                            label={
-                              <Typography
-                                variant="caption"
-                                sx={{
-                                  fontWeight: 600,
-                                  fontSize: "0.75rem",
-                                  color: app.published ? "#059669" : "#64748B",
-                                  userSelect: "none",
-                                }}
-                              >
-                                Published
-                              </Typography>
-                            }
-                            sx={{ m: 0 }}
-                          />
-
-                          <FormControlLabel
-                            title={
-                              app.enabled ? "Enabled (service runs on node)" : "Disabled (service stopped on node)"
-                            }
-                            control={
-                              <Checkbox
+                              <Switch
                                 size="small"
                                 checked={app.enabled}
-                                disabled={Boolean(togglingAppIds[app.id])}
+                                disabled={!app.published || Boolean(togglingAppIds[app.id])}
                                 onChange={() => handleToggleApp(app)}
-                                sx={{
-                                  p: 0.4,
-                                  color: "#94A3B8",
-                                  "&.Mui-checked": { color: "#4F46E5" },
-                                }}
+                                color="primary"
                               />
                             }
                             label={
@@ -3668,14 +3667,14 @@ export const AppsPage: React.FC = () => {
                                 sx={{
                                   fontWeight: 600,
                                   fontSize: "0.75rem",
-                                  color: app.enabled ? "#4F46E5" : "#64748B",
+                                  color: !app.published ? "#94A3B8" : app.enabled ? "#4F46E5" : "#64748B",
                                   userSelect: "none",
                                 }}
                               >
                                 Enabled
                               </Typography>
                             }
-                            sx={{ m: 0 }}
+                            sx={{ m: 0, gap: 0.25 }}
                           />
                         </Box>
                       </Box>
@@ -4135,11 +4134,7 @@ export const AppsPage: React.FC = () => {
 
               <FormControl size="small" sx={{ minWidth: 160 }}>
                 <InputLabel>Target Node</InputLabel>
-                <Select
-                  value={nodeFilter}
-                  label="Target Node"
-                  onChange={(e) => handleSelectNode(e.target.value)}
-                >
+                <Select value={nodeFilter} label="Target Node" onChange={(e) => handleSelectNode(e.target.value)}>
                   <MenuItem value="all">All Nodes</MenuItem>
                   {nodes
                     .filter((n) => !n.is_external && !n.is_client)
@@ -4385,11 +4380,7 @@ export const AppsPage: React.FC = () => {
               <Typography variant="subtitle1" sx={{ fontWeight: 700, color: "#475569" }}>
                 No script applications found matching your filters.
               </Typography>
-              <Button
-                size="small"
-                onClick={handleClearScriptFilters}
-                sx={{ mt: 1, textTransform: "none" }}
-              >
+              <Button size="small" onClick={handleClearScriptFilters} sx={{ mt: 1, textTransform: "none" }}>
                 Clear Filters
               </Button>
             </Paper>
@@ -4411,6 +4402,18 @@ export const AppsPage: React.FC = () => {
                     <TableCell align="center" sx={{ fontWeight: 800, color: "#475569", minWidth: 200 }}>
                       Execution (Cluster Action)
                     </TableCell>
+                    <TableCell
+                      sortDirection={scriptSortField === "group" ? scriptSortOrder : false}
+                      sx={{ fontWeight: 800, color: "#475569", minWidth: 120 }}
+                    >
+                      <TableSortLabel
+                        active={scriptSortField === "group"}
+                        direction={scriptSortField === "group" ? scriptSortOrder : "asc"}
+                        onClick={() => handleRequestScriptSort("group")}
+                      >
+                        Group
+                      </TableSortLabel>
+                    </TableCell>
                     <TableCell sx={{ fontWeight: 800, color: "#475569", minWidth: 200 }}>Target Nodes</TableCell>
                     <TableCell sx={{ fontWeight: 800, color: "#475569", minWidth: 150 }}>Description</TableCell>
                     <TableCell align="center" sx={{ fontWeight: 800, color: "#475569", minWidth: 50 }}>
@@ -4422,7 +4425,7 @@ export const AppsPage: React.FC = () => {
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {filteredScripts.map((script) => {
+                  {sortedScripts.map((script) => {
                     const target = getTargetNodeInfo(script);
                     const chipColors = targetChipColors(target.mode);
                     const isRunningAction = Boolean(clusterActionLoading[script.id]);
@@ -4486,37 +4489,6 @@ export const AppsPage: React.FC = () => {
                                 </Tooltip>
                               </Box>
                               <Box sx={{ display: "flex", alignItems: "center", gap: 0.6, mt: 0.3, flexWrap: "wrap" }}>
-                                {script.group && (
-                                  <Chip
-                                    size="small"
-                                    label={script.group}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      updateQueryParam({
-                                        group:
-                                          groupFilter.toLowerCase() === script.group!.trim().toLowerCase()
-                                            ? "all"
-                                            : script.group!.trim(),
-                                      });
-                                    }}
-                                    clickable
-                                    sx={{
-                                      height: 18,
-                                      fontSize: "0.65rem",
-                                      fontWeight: 700,
-                                      bgcolor:
-                                        groupFilter.toLowerCase() === script.group.trim().toLowerCase()
-                                          ? "#CCFBF1"
-                                          : "#F1F5F9",
-                                      color:
-                                        groupFilter.toLowerCase() === script.group.trim().toLowerCase()
-                                          ? "#0F766E"
-                                          : "#475569",
-                                      cursor: "pointer",
-                                      "&:hover": { bgcolor: "#E2E8F0" },
-                                    }}
-                                  />
-                                )}
                                 {script.tags &&
                                   script.tags.map((tag) => (
                                     <Chip
@@ -4534,9 +4506,7 @@ export const AppsPage: React.FC = () => {
                                         fontSize: "0.65rem",
                                         fontWeight: 600,
                                         bgcolor:
-                                          tagFilter.toLowerCase() === tag.trim().toLowerCase()
-                                            ? "#CCFBF1"
-                                            : "#F0FDFA",
+                                          tagFilter.toLowerCase() === tag.trim().toLowerCase() ? "#CCFBF1" : "#F0FDFA",
                                         color: "#0F766E",
                                         border: "1px solid #99F6E4",
                                         cursor: "pointer",
@@ -4646,6 +4616,48 @@ export const AppsPage: React.FC = () => {
                           </Box>
                         </TableCell>
 
+                        {/* Group */}
+                        <TableCell>
+                          {script.group ? (
+                            <Tooltip title={`Filter by group: ${script.group}`} arrow>
+                              <Chip
+                                size="small"
+                                label={script.group}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  updateQueryParam({
+                                    group:
+                                      groupFilter.toLowerCase() === script.group!.trim().toLowerCase()
+                                        ? "all"
+                                        : script.group!.trim(),
+                                  });
+                                }}
+                                clickable
+                                sx={{
+                                  height: 22,
+                                  fontSize: "0.72rem",
+                                  fontWeight: 600,
+                                  bgcolor:
+                                    groupFilter.toLowerCase() === script.group.trim().toLowerCase()
+                                      ? "#CCFBF1"
+                                      : "#F1F5F9",
+                                  color:
+                                    groupFilter.toLowerCase() === script.group.trim().toLowerCase()
+                                      ? "#0F766E"
+                                      : "#475569",
+                                  border: "1px solid #E2E8F0",
+                                  cursor: "pointer",
+                                  "&:hover": { bgcolor: "#E2E8F0" },
+                                }}
+                              />
+                            </Tooltip>
+                          ) : (
+                            <Typography variant="caption" sx={{ color: "#CBD5E1" }}>
+                              —
+                            </Typography>
+                          )}
+                        </TableCell>
+
                         {/* Target Nodes */}
                         <TableCell>
                           <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
@@ -4740,16 +4752,12 @@ export const AppsPage: React.FC = () => {
                                 : "Draft (script will not be deployed to nodes)"
                             }
                             control={
-                              <Checkbox
+                              <Switch
                                 size="small"
                                 checked={Boolean(script.published)}
                                 disabled={Boolean(togglingPublishedAppIds[script.id])}
                                 onChange={() => handleTogglePublished(script)}
-                                sx={{
-                                  p: 0.4,
-                                  color: "#94A3B8",
-                                  "&.Mui-checked": { color: "#059669" },
-                                }}
+                                color="success"
                               />
                             }
                             label={
@@ -4765,7 +4773,7 @@ export const AppsPage: React.FC = () => {
                                 {script.published ? "Yes" : "Draft"}
                               </Typography>
                             }
-                            sx={{ m: 0 }}
+                            sx={{ m: 0, gap: 0.25 }}
                           />
                         </TableCell>
 
@@ -5524,13 +5532,15 @@ export const AppsPage: React.FC = () => {
                 )}
               />
 
-              <TextField
+              <TagInput
                 fullWidth
-                label="Tags (comma-separated, optional)"
+                size="medium"
+                label="Tags (Optional)"
                 placeholder="e.g. prod, monitoring, edge"
                 value={formTags}
-                onChange={(e) => setFormTags(e.target.value)}
-                helperText="Optional tags used to organize and filter apps and scripts"
+                onChange={setFormTags}
+                options={formType === "script" ? scriptTags : appTags}
+                helperText="Select existing tags or type new ones to organize and filter apps and scripts"
               />
 
               <TextField
