@@ -402,6 +402,15 @@ func (h *Hub) GetAgentVersion(nodeName string) string {
 	return ""
 }
 
+// GetRemoteIP returns the real-time remote IP address of the currently
+// connected node agent. It is stored in memory only and never persisted.
+func (h *Hub) GetRemoteIP(nodeName string) string {
+	if conn, ok := h.GetConnection(nodeName); ok {
+		return conn.RemoteIP()
+	}
+	return ""
+}
+
 // IsAppsDisabled returns true if the node agent has disabled apps in its configuration
 func (h *Hub) IsAppsDisabled(nodeName string) bool {
 	h.mu.RLock()
@@ -1029,6 +1038,7 @@ func (h *Hub) NodeStatus(nodeName string) *config.NodeStatus {
 	if conn != nil {
 		status.Hostname = conn.Hostname()
 		status.AgentVersion = conn.AgentVersion()
+		status.RemoteIP = conn.RemoteIP()
 	} else if meta := h.nodeMeta[nodeName]; meta != nil {
 		// Offline agent: fall back to the persisted registration metadata.
 		status.Hostname = meta.Hostname

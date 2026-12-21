@@ -754,6 +754,7 @@ type NodeStatus struct {
 	Error            string              `json:"error,omitempty"`
 	Mode             string              `json:"mode,omitempty"`
 	AgentVersion     string              `json:"agent_version,omitempty"`
+	RemoteIP         string              `json:"remote_ip,omitempty"`
 	PrimaryInterface string              `json:"primary_interface,omitempty"`
 	Metrics          *SystemMetrics      `json:"metrics,omitempty"`
 }

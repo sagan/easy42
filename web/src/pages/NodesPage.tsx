@@ -740,10 +740,17 @@ export const NodesPage: React.FC = () => {
       const nBlocks = nodeBlocksMap.get(n.name) || [];
       const matchBlock = urlBlock === "All" || !managedBlocks.includes(urlBlock) || nBlocks.includes(urlBlock);
       const q = searchTerm.toLowerCase().trim();
+      const liveForSearch = liveMap.get(n.name);
+      const statusForSearch = nodeStatuses[n.name];
+      const remoteIpForSearch =
+        (liveForSearch?.connected ? liveForSearch.remote_ip : undefined) ||
+        (statusForSearch?.connected ? statusForSearch.remote_ip : undefined) ||
+        "";
       const matchSearch =
         !q ||
         n.name.toLowerCase().includes(q) ||
         (n.host || "").toLowerCase().includes(q) ||
+        remoteIpForSearch.toLowerCase().includes(q) ||
         (n.caption || "").toLowerCase().includes(q) ||
         (n.tags && n.tags.some((t) => t.toLowerCase().includes(q))) ||
         nBlocks.some((b) => b.toLowerCase().includes(q)) ||
@@ -763,6 +770,8 @@ export const NodesPage: React.FC = () => {
     urlBlock,
     searchTerm,
     nodeBlocksMap,
+    liveMap,
+    nodeStatuses,
     managedTags,
     managedBlocks,
     offlineNodeNames,
@@ -837,8 +846,8 @@ export const NodesPage: React.FC = () => {
         }
 
         case "host": {
-          const hostA = a.host || "";
-          const hostB = b.host || "";
+          const hostA = a.host || (isOnlineA ? liveA?.remote_ip || statusA?.remote_ip || "" : "");
+          const hostB = b.host || (isOnlineB ? liveB?.remote_ip || statusB?.remote_ip || "" : "");
           comparison = hostA.localeCompare(hostB, undefined, { numeric: true });
           break;
         }
@@ -1562,6 +1571,7 @@ export const NodesPage: React.FC = () => {
             const txRate = live?.metrics?.net_tx_rate ?? 0;
             const currentAgentVer = live?.agent_version || status?.agent_version || n.agent_version;
             const isOutdated = isAgentVersionOutdated(currentAgentVer, serverAgentVersion);
+            const remoteIp = isOnline ? live?.remote_ip || status?.remote_ip : undefined;
             const nodeBlocks = nodeBlocksMap.get(n.name) || [];
 
             return (
@@ -1683,11 +1693,33 @@ export const NodesPage: React.FC = () => {
                             />
                           ))}
                         </Box>
-                        <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0 }}>
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, minWidth: 0, flexWrap: "wrap" }}>
                           {n.host && (
                             <Typography variant="caption" sx={{ color: "#64748B", flexShrink: 0 }}>
                               {n.host}
                             </Typography>
+                          )}
+                          {remoteIp && (
+                            <Tooltip title="Live Agent IP">
+                              <Typography
+                                variant="caption"
+                                className="mono-font"
+                                sx={{
+                                  color: "#0F766E",
+                                  bgcolor: "#F0FDFA",
+                                  border: "1px solid #CCFBF1",
+                                  px: 0.6,
+                                  py: 0.05,
+                                  borderRadius: 0.75,
+                                  fontSize: "0.68rem",
+                                  fontWeight: 600,
+                                  lineHeight: 1.4,
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {remoteIp}
+                              </Typography>
+                            </Tooltip>
                           )}
                           {n.caption && n.caption.trim() !== "" && (
                             <Typography
@@ -2363,6 +2395,7 @@ export const NodesPage: React.FC = () => {
                 const mergedPrefixes = getNodeMergedPrefixes(n);
                 const currentAgentVer = live?.agent_version || status?.agent_version || n.agent_version;
                 const isOutdated = isAgentVersionOutdated(currentAgentVer, serverAgentVersion);
+                const remoteIp = isOnline ? live?.remote_ip || status?.remote_ip : undefined;
 
                 return (
                   <TableRow key={n.name} hover>
@@ -2537,7 +2570,52 @@ export const NodesPage: React.FC = () => {
                             </Typography>
                           )}
                         </TableCell>
-                        <TableCell sx={{ color: "#64748B", fontSize: "0.85rem" }}>{n.host}</TableCell>
+                        <TableCell sx={{ color: "#64748B", fontSize: "0.85rem" }}>
+                          {n.host || remoteIp ? (
+                            <Box sx={{ display: "flex", flexDirection: "column", gap: 0.3 }}>
+                              {n.host && (
+                                <Typography variant="body2" sx={{ color: "#64748B", fontSize: "0.85rem" }}>
+                                  {n.host}
+                                </Typography>
+                              )}
+                              {remoteIp && (
+                                <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.4 }}>
+                                  <Tooltip title="Live Agent IP">
+                                    <Typography
+                                      variant="caption"
+                                      className="mono-font"
+                                      sx={{
+                                        color: "#0F766E",
+                                        bgcolor: "#F0FDFA",
+                                        border: "1px solid #CCFBF1",
+                                        px: 0.5,
+                                        py: 0.05,
+                                        borderRadius: 0.75,
+                                        fontSize: "0.72rem",
+                                        fontWeight: 600,
+                                      }}
+                                    >
+                                      {remoteIp}
+                                    </Typography>
+                                  </Tooltip>
+                                  <Tooltip title={copiedId === `${n.name}-remote-ip` ? "Copied!" : "Copy Live Agent IP"}>
+                                    <IconButton
+                                      size="small"
+                                      onClick={() => handleCopy(`${n.name}-remote-ip`, remoteIp)}
+                                      sx={{ p: 0.2, color: copiedId === `${n.name}-remote-ip` ? "#059669" : "#94A3B8" }}
+                                    >
+                                      {copiedId === `${n.name}-remote-ip` ? <Check size={12} /> : <Copy size={12} />}
+                                    </IconButton>
+                                  </Tooltip>
+                                </Box>
+                              )}
+                            </Box>
+                          ) : (
+                            <Typography variant="caption" sx={{ color: "#94A3B8" }}>
+                              —
+                            </Typography>
+                          )}
+                        </TableCell>
                         <TableCell sx={{ color: "#64748B", fontSize: "0.85rem" }}>
                           {isOnline
                             ? formatUptime(live?.uptime_seconds ?? metrics?.uptime_seconds)

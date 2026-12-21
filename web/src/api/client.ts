@@ -206,6 +206,7 @@ export const api = {
       install_command: string;
       connected: boolean;
       last_seen?: string;
+      remote_ip?: string;
       agent_version?: string;
       telemetry?: any;
     }>(`/nodes/${encodeURIComponent(name)}/agent`),

@@ -415,6 +415,10 @@ func (m *Manager) GetFleetLiveStatus() (config.FleetMetricsSummary, []config.Nod
 		if lastSeen.IsZero() {
 			lastSeen = info.LastSeen
 		}
+		remoteIP := ""
+		if connected && m.agentHub != nil {
+			remoteIP = m.agentHub.GetRemoteIP(n.Name)
+		}
 
 		status := config.NodeLiveStatus{
 			Name:          n.Name,
@@ -424,6 +428,7 @@ func (m *Manager) GetFleetLiveStatus() (config.FleetMetricsSummary, []config.Nod
 			UptimeSeconds: info.UptimeSeconds,
 			Connected:     connected,
 			LastSeen:      lastSeen,
+			RemoteIP:      remoteIP,
 		}
 
 		if status.Hostname == "" {

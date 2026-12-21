@@ -321,9 +321,9 @@ func (m *Manager) planSSHKeyFilesForNode(cfg *config.Config, dstNode config.Node
 			continue
 		}
 		for _, src := range cfg.Nodes {
-			if src.Name == dstNode.Name {
-				continue
-			}
+			//if src.Name == dstNode.Name {
+			//	continue
+			//}
 			// External peers (DN42/IXP) have no agent and can never publish keys.
 			// They match an "all nodes" selector but are not a gap, so they are
 			// neither sources nor "skipped" — listing 25 of them on every action

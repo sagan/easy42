@@ -211,6 +211,7 @@ export const NodeDetailPage: React.FC = () => {
   );
   const currentAgentVer = live?.agent_version || status?.agent_version || node?.agent_version;
   const isOutdated = isAgentVersionOutdated(currentAgentVer, serverAgentVersion);
+  const remoteIp = isOnline ? live?.remote_ip || status?.remote_ip : undefined;
 
   // Tabs state synced with query params
   const tabParam = searchParams.get("tab") || "overview";
@@ -1483,6 +1484,30 @@ export const NodeDetailPage: React.FC = () => {
                   >
                     <Globe size={14} color="#94A3B8" /> {node?.host || "No host set"}
                   </Typography>
+                  {remoteIp && (
+                    <>
+                      <Typography variant="caption" sx={{ color: "#CBD5E1" }}>
+                        •
+                      </Typography>
+                      <Tooltip title="Live Agent IP (server-detected, in-memory)">
+                        <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.4 }}>
+                          <Typography variant="body2" sx={{ color: "#64748B" }}>
+                            Agent IP:{" "}
+                            <strong className="mono-font" style={{ color: "#0F766E" }}>
+                              {remoteIp}
+                            </strong>
+                          </Typography>
+                          <IconButton
+                            size="small"
+                            onClick={() => handleCopy("header_remote_ip", remoteIp)}
+                            sx={{ p: 0.25, color: copiedKey === "header_remote_ip" ? "#059669" : "#94A3B8" }}
+                          >
+                            {copiedKey === "header_remote_ip" ? <Check size={13} /> : <Copy size={13} />}
+                          </IconButton>
+                        </Box>
+                      </Tooltip>
+                    </>
+                  )}
                   <Typography variant="caption" sx={{ color: "#CBD5E1" }}>
                     •
                   </Typography>
@@ -2457,6 +2482,37 @@ export const NodeDetailPage: React.FC = () => {
                               </Tooltip>
                             )}
                           </Box>
+                        </Box>
+                        <Divider />
+
+                        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                          <Typography variant="body2" sx={{ color: "#64748B" }}>
+                            Agent Live IP:
+                          </Typography>
+                          {remoteIp ? (
+                            <Box sx={{ display: "flex", alignItems: "center", gap: 0.4 }}>
+                              <Typography
+                                variant="body2"
+                                className="mono-font"
+                                sx={{ fontWeight: 600, color: "#0F766E" }}
+                              >
+                                {remoteIp}
+                              </Typography>
+                              <Tooltip title={copiedKey === "overview_remote_ip" ? "Copied!" : "Copy Agent IP"}>
+                                <IconButton
+                                  size="small"
+                                  onClick={() => handleCopy("overview_remote_ip", remoteIp)}
+                                  sx={{ p: 0.3, color: copiedKey === "overview_remote_ip" ? "#059669" : "#64748B" }}
+                                >
+                                  {copiedKey === "overview_remote_ip" ? <Check size={14} /> : <Copy size={14} />}
+                                </IconButton>
+                              </Tooltip>
+                            </Box>
+                          ) : (
+                            <Typography variant="body2" sx={{ color: "#94A3B8" }}>
+                              —
+                            </Typography>
+                          )}
                         </Box>
                         <Divider />
 
@@ -3842,6 +3898,24 @@ export const NodeDetailPage: React.FC = () => {
                         borderColor: isOnline ? "#A7F3D0" : "#FECDD3",
                       }}
                     />
+                  )}
+                  {remoteIp && (
+                    <Tooltip title={copiedKey === "agent_tab_remote_ip" ? "Copied!" : "Click to copy Live Agent IP"}>
+                      <Chip
+                        size="small"
+                        onClick={() => handleCopy("agent_tab_remote_ip", remoteIp)}
+                        label={`IP: ${remoteIp}`}
+                        className="mono-font"
+                        sx={{
+                          fontWeight: 700,
+                          fontSize: "0.78rem",
+                          bgcolor: "#F0FDFA",
+                          color: "#0F766E",
+                          border: "1px solid #99F6E4",
+                          cursor: "pointer",
+                        }}
+                      />
+                    </Tooltip>
                   )}
                   <Chip
                     size="small"

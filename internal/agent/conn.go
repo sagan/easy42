@@ -25,6 +25,7 @@ type AgentConnection struct {
 	hostname     string
 	hostsHash    string
 	disableApps  bool
+	remoteIP     string
 
 	ws        *websocket.Conn
 	hub       *Hub
@@ -96,6 +97,21 @@ func (c *AgentConnection) DisableApps() bool {
 	c.metaMu.RLock()
 	defer c.metaMu.RUnlock()
 	return c.disableApps
+}
+
+// SetRemoteIP sets the real-time remote IP address detected for this connection.
+// Stored in memory only on the active connection and never persisted.
+func (c *AgentConnection) SetRemoteIP(ip string) {
+	c.metaMu.Lock()
+	defer c.metaMu.Unlock()
+	c.remoteIP = ip
+}
+
+// RemoteIP returns the real-time remote IP address detected for this connection.
+func (c *AgentConnection) RemoteIP() string {
+	c.metaMu.RLock()
+	defer c.metaMu.RUnlock()
+	return c.remoteIP
 }
 
 // Close closes the WebSocket connection gracefully

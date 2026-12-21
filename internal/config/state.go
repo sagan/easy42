@@ -191,6 +191,7 @@ type NodeLiveStatus struct {
 	Connected        bool             `json:"connected"`
 	AgentInstalled   bool             `json:"agent_installed"`
 	LastSeen         time.Time        `json:"last_seen"`
+	RemoteIP         string           `json:"remote_ip,omitempty"`
 	PrimaryInterface string           `json:"primary_interface,omitempty"`
 	Metrics          *NodeMetricPoint `json:"metrics,omitempty"`
 }

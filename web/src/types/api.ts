@@ -393,6 +393,7 @@ export interface NodeStatus {
   error?: string;
   mode?: "ssh" | "agent" | string;
   agent_version?: string;
+  remote_ip?: string;
   primary_interface?: string;
   metrics?: SystemMetrics;
   disks?: DiskMetrics[];
@@ -858,6 +859,7 @@ export interface NodeLiveStatus {
   connected: boolean;
   agent_installed?: boolean;
   last_seen: string;
+  remote_ip?: string;
   primary_interface?: string;
   metrics?: NodeMetricPoint;
 }

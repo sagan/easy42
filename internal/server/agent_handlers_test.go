@@ -546,3 +546,206 @@ func TestAgentSyncAndStateUpdateNoSSH(t *testing.T) {
 	}
 }
 
+func TestExtractAgentRemoteIP(t *testing.T) {
+	tests := []struct {
+		name       string
+		headers    map[string]string
+		remoteAddr string
+		want       string
+	}{
+		{
+			name:       "x-forwarded-for single ipv4",
+			headers:    map[string]string{"X-Forwarded-For": "203.0.113.10"},
+			remoteAddr: "127.0.0.1:54321",
+			want:       "203.0.113.10",
+		},
+		{
+			name:       "x-forwarded-for chain picks leftmost valid",
+			headers:    map[string]string{"X-Forwarded-For": "198.51.100.7, 10.0.0.1, 172.16.0.1"},
+			remoteAddr: "127.0.0.1:54321",
+			want:       "198.51.100.7",
+		},
+		{
+			name:       "x-forwarded-for skips unknown and parses ipv6 with port",
+			headers:    map[string]string{"X-Forwarded-For": "unknown, [2001:db8::5]:12345, 10.0.0.1"},
+			remoteAddr: "127.0.0.1:54321",
+			want:       "2001:db8::5",
+		},
+		{
+			name:       "x-real-ip fallback",
+			headers:    map[string]string{"X-Real-IP": "192.0.2.88"},
+			remoteAddr: "127.0.0.1:54321",
+			want:       "192.0.2.88",
+		},
+		{
+			name:       "cf-connecting-ip fallback",
+			headers:    map[string]string{"CF-Connecting-IP": "2001:db8:cafe::1"},
+			remoteAddr: "127.0.0.1:54321",
+			want:       "2001:db8:cafe::1",
+		},
+		{
+			name:       "true-client-ip fallback",
+			headers:    map[string]string{"True-Client-IP": "198.51.100.22"},
+			remoteAddr: "127.0.0.1:54321",
+			want:       "198.51.100.22",
+		},
+		{
+			name:       "rfc7239 forwarded header ipv4",
+			headers:    map[string]string{"Forwarded": "for=192.0.2.60;proto=https;by=203.0.113.43"},
+			remoteAddr: "127.0.0.1:54321",
+			want:       "192.0.2.60",
+		},
+		{
+			name:       "rfc7239 forwarded header quoted ipv6 with port",
+			headers:    map[string]string{"Forwarded": `for="[2001:db8:cafe::17]:4711"`},
+			remoteAddr: "127.0.0.1:54321",
+			want:       "2001:db8:cafe::17",
+		},
+		{
+			name:       "fallback to tcp remote addr ipv4",
+			remoteAddr: "198.51.100.99:44321",
+			want:       "198.51.100.99",
+		},
+		{
+			name:       "fallback to tcp remote addr ipv6",
+			remoteAddr: "[2001:db8::99]:44321",
+			want:       "2001:db8::99",
+		},
+		{
+			name:       "unmaps ipv4-mapped ipv6",
+			headers:    map[string]string{"X-Forwarded-For": "::ffff:198.51.100.2"},
+			remoteAddr: "127.0.0.1:54321",
+			want:       "198.51.100.2",
+		},
+		{
+			name:       "invalid header falls back to remote addr",
+			headers:    map[string]string{"X-Forwarded-For": "not-an-ip"},
+			remoteAddr: "192.0.2.55:9999",
+			want:       "192.0.2.55",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/api/agent/ws", nil)
+			req.RemoteAddr = tc.remoteAddr
+			for k, v := range tc.headers {
+				req.Header.Set(k, v)
+			}
+			got := extractAgentRemoteIP(req)
+			if got != tc.want {
+				t.Errorf("extractAgentRemoteIP() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAgentWebSocketRemoteIPInMemoryOnly(t *testing.T) {
+	srv, mgr, cleanup := setupAgentTestServer(t)
+	defer cleanup()
+
+	token, err := mgr.GenerateAgentToken("node-test-1")
+	if err != nil {
+		t.Fatalf("GenerateAgentToken failed: %v", err)
+	}
+
+	ts := httptest.NewServer(http.HandlerFunc(srv.handleAgentWebSocket))
+	defer ts.Close()
+	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http")
+
+	// 1. Connect with X-Forwarded-For header
+	headers := http.Header{
+		"X-Easy42-Agent-Token": []string{token},
+		"X-Forwarded-For":      []string{"203.0.113.42, 10.0.0.1"},
+	}
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL, headers)
+	if err != nil {
+		t.Fatalf("WebSocket dial failed: %v", err)
+	}
+
+	time.Sleep(50 * time.Millisecond)
+
+	if got := mgr.AgentHub().GetRemoteIP("node-test-1"); got != "203.0.113.42" {
+		t.Fatalf("GetRemoteIP = %q, want %q", got, "203.0.113.42")
+	}
+
+	// Verify /api/nodes/live includes remote_ip
+	reqLive := httptest.NewRequest(http.MethodGet, "/api/nodes/live", nil)
+	rrLive := httptest.NewRecorder()
+	srv.handleGetFleetLiveStatus(rrLive, reqLive)
+	if rrLive.Code != http.StatusOK {
+		t.Fatalf("handleGetFleetLiveStatus status = %d", rrLive.Code)
+	}
+	var liveResp struct {
+		Nodes []config.NodeLiveStatus `json:"nodes"`
+	}
+	if err := json.Unmarshal(rrLive.Body.Bytes(), &liveResp); err != nil {
+		t.Fatalf("decode live resp: %v", err)
+	}
+	if len(liveResp.Nodes) != 1 || liveResp.Nodes[0].RemoteIP != "203.0.113.42" {
+		t.Fatalf("expected live remote_ip 203.0.113.42, got %+v", liveResp.Nodes)
+	}
+
+	// Verify /api/nodes/{name}/agent includes remote_ip
+	reqAgent := httptest.NewRequest(http.MethodGet, "/api/nodes/node-test-1/agent", nil)
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("name", "node-test-1")
+	reqAgent = reqAgent.WithContext(context.WithValue(reqAgent.Context(), chi.RouteCtxKey, rctx))
+	rrAgent := httptest.NewRecorder()
+	srv.handleGetNodeAgent(rrAgent, reqAgent)
+	if rrAgent.Code != http.StatusOK {
+		t.Fatalf("handleGetNodeAgent status = %d", rrAgent.Code)
+	}
+	var agentResp struct {
+		RemoteIP string `json:"remote_ip"`
+	}
+	if err := json.Unmarshal(rrAgent.Body.Bytes(), &agentResp); err != nil {
+		t.Fatalf("decode agent resp: %v", err)
+	}
+	if agentResp.RemoteIP != "203.0.113.42" {
+		t.Fatalf("expected agent remote_ip 203.0.113.42, got %q", agentResp.RemoteIP)
+	}
+
+	// Verify RefreshNodeStatus includes remote_ip
+	st, err := mgr.RefreshNodeStatus("node-test-1")
+	if err != nil {
+		t.Fatalf("RefreshNodeStatus failed: %v", err)
+	}
+	if st.RemoteIP != "203.0.113.42" {
+		t.Fatalf("expected status.RemoteIP 203.0.113.42, got %q", st.RemoteIP)
+	}
+
+	// Verify remote_ip is NOT persisted in SQLite agent_cache
+	if db, err := mgr.StateStore().DB(); err == nil && db != nil {
+		var count int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM agent_cache WHERE value LIKE '%203.0.113.42%'`).Scan(&count); err == nil && count > 0 {
+			t.Fatalf("remote_ip must not be persisted in SQLite agent_cache, found %d rows", count)
+		}
+	}
+
+	// 2. Disconnect -> remote_ip must clear immediately
+	_ = conn.Close()
+	time.Sleep(50 * time.Millisecond)
+
+	if got := mgr.AgentHub().GetRemoteIP("node-test-1"); got != "" {
+		t.Fatalf("expected empty remote_ip after disconnect, got %q", got)
+	}
+
+	// 3. Reconnect without proxy headers -> fallback to TCP source IP (127.0.0.1 or ::1)
+	conn2, _, err := websocket.DefaultDialer.Dial(wsURL, http.Header{
+		"X-Easy42-Agent-Token": []string{token},
+	})
+	if err != nil {
+		t.Fatalf("second WebSocket dial failed: %v", err)
+	}
+	defer conn2.Close()
+
+	time.Sleep(50 * time.Millisecond)
+
+	gotTCP := mgr.AgentHub().GetRemoteIP("node-test-1")
+	if gotTCP != "127.0.0.1" && gotTCP != "::1" {
+		t.Fatalf("expected TCP fallback IP (127.0.0.1 or ::1), got %q", gotTCP)
+	}
+}
+
+

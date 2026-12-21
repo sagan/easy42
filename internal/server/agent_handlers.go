@@ -3,7 +3,9 @@ package server
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"regexp"
 	"strconv"
@@ -22,6 +24,61 @@ var safeHostRegex = regexp.MustCompile(`^[a-zA-Z0-9._:\[\]-]+$`)
 
 func isSafeHost(host string) bool {
 	return host != "" && safeHostRegex.MatchString(host)
+}
+
+// parseValidIP parses a single candidate IP token (stripping surrounding quotes,
+// brackets, or an optional port) and returns its canonical string form, or "".
+func parseValidIP(raw string) string {
+	s := strings.TrimSpace(raw)
+	s = strings.Trim(s, `"'`)
+	if s == "" || strings.EqualFold(s, "unknown") {
+		return ""
+	}
+	if host, _, err := net.SplitHostPort(s); err == nil {
+		s = host
+	}
+	s = strings.TrimPrefix(s, "[")
+	s = strings.TrimSuffix(s, "]")
+	addr, err := netip.ParseAddr(s)
+	if err != nil {
+		return ""
+	}
+	return addr.Unmap().String()
+}
+
+// extractAgentRemoteIP resolves the agent's real-time IP address from the
+// incoming WebSocket upgrade request. It checks common reverse-proxy headers
+// first (X-Forwarded-For, X-Real-IP, CF-Connecting-IP, True-Client-IP,
+// Forwarded) and falls back to the TCP connection source IP (r.RemoteAddr).
+func extractAgentRemoteIP(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	for _, header := range r.Header.Values("X-Forwarded-For") {
+		for _, part := range strings.Split(header, ",") {
+			if ip := parseValidIP(part); ip != "" {
+				return ip
+			}
+		}
+	}
+	for _, name := range []string{"X-Real-IP", "CF-Connecting-IP", "True-Client-IP"} {
+		if ip := parseValidIP(r.Header.Get(name)); ip != "" {
+			return ip
+		}
+	}
+	for _, header := range r.Header.Values("Forwarded") {
+		for _, entry := range strings.Split(header, ",") {
+			for _, param := range strings.Split(entry, ";") {
+				kv := strings.SplitN(strings.TrimSpace(param), "=", 2)
+				if len(kv) == 2 && strings.EqualFold(strings.TrimSpace(kv[0]), "for") {
+					if ip := parseValidIP(kv[1]); ip != "" {
+						return ip
+					}
+				}
+			}
+		}
+	}
+	return parseValidIP(r.RemoteAddr)
 }
 
 var agentWsUpgrader = websocket.Upgrader{
@@ -61,7 +118,13 @@ func (s *Server) handleAgentWebSocket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	remoteIP := extractAgentRemoteIP(r)
+	if remoteIP == "" && ws.RemoteAddr() != nil {
+		remoteIP = parseValidIP(ws.RemoteAddr().String())
+	}
+
 	conn := agent.NewConnection(node.Name, ws, s.mgr.AgentHub())
+	conn.SetRemoteIP(remoteIP)
 	s.mgr.AgentHub().Register(conn)
 
 	// Ensure node mode is set to "agent" in config if not already
@@ -179,6 +242,7 @@ func (s *Server) handleGetNodeAgent(w http.ResponseWriter, r *http.Request) {
 
 	connected := s.mgr.AgentHub().IsConnected(name)
 	lastSeen := s.mgr.AgentHub().GetLastSeen(name)
+	remoteIP := s.mgr.AgentHub().GetRemoteIP(name)
 	telemetry := s.mgr.AgentHub().GetTelemetry(name)
 
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -189,6 +253,7 @@ func (s *Server) handleGetNodeAgent(w http.ResponseWriter, r *http.Request) {
 		"install_command": installCmd,
 		"connected":       connected,
 		"last_seen":       lastSeen,
+		"remote_ip":       remoteIP,
 		"agent_version":   node.AgentVersion,
 		"telemetry":       telemetry,
 	})
@@ -225,11 +290,13 @@ func (s *Server) handleGetNodeTelemetry(w http.ResponseWriter, r *http.Request) 
 	telemetry := s.mgr.AgentHub().GetTelemetry(name)
 	connected := s.mgr.AgentHub().IsConnected(name)
 	lastSeen := s.mgr.AgentHub().GetLastSeen(name)
+	remoteIP := s.mgr.AgentHub().GetRemoteIP(name)
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"node":      name,
 		"connected": connected,
 		"last_seen": lastSeen,
+		"remote_ip": remoteIP,
 		"telemetry": telemetry,
 	})
 }
