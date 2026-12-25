@@ -370,10 +370,9 @@ export const DNSCustomRecordsSection: React.FC<DNSCustomRecordsSectionProps> = (
       <Dialog
         open={dialogOpen}
         onClose={guardDirtyClose(isDirty, () => setDialogOpen(false))}
-        disableEscapeKeyDown={isDirty}
         maxWidth="md"
         fullWidth
-        PaperProps={{ sx: { borderRadius: 2 } }}
+        slotProps={{ paper: { sx: { borderRadius: 2 } } }}
       >
         <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", pb: 1 }}>
           <Typography variant="subtitle1" sx={{ fontWeight: 700, color: "#1E293B" }}>
@@ -453,7 +452,7 @@ export const DNSCustomRecordsSection: React.FC<DNSCustomRecordsSectionProps> = (
             value={formValue}
             onChange={(e) => setFormValue(e.target.value)}
             helperText={getValueHelperText(formType)}
-            InputProps={{ sx: { fontFamily: "monospace", fontSize: "0.85rem" } }}
+            slotProps={{ input: { sx: { fontFamily: "monospace", fontSize: "0.85rem" } } }}
           />
 
           {PROXYABLE_TYPES.has(formType) && (

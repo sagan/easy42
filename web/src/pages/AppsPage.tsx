@@ -2121,14 +2121,14 @@ export const AppsPage: React.FC = () => {
                 anchorEl={artifactToolbarMenuAnchor}
                 open={Boolean(artifactToolbarMenuAnchor)}
                 onClose={() => setArtifactToolbarMenuAnchor(null)}
-                PaperProps={{
+                slotProps={{ paper: {
                   sx: {
                     borderRadius: "10px",
                     boxShadow: "0 10px 25px rgba(0,0,0,0.1)",
                     border: "1px solid #E2E8F0",
                     minWidth: 260,
                   },
-                }}
+                } }}
               >
                 <MenuItem
                   onClick={handleValidateAllArtifacts}
@@ -2302,7 +2302,7 @@ export const AppsPage: React.FC = () => {
         <Box>
           {/* Stats Summary Cards (Full-Width Grid) */}
           <Grid container spacing={2.5} sx={{ mb: 3 }}>
-            <Grid item xs={6} sm={6} md={3}>
+            <Grid size={{ xs: 6, sm: 6, md: 3 }}>
               <Paper
                 elevation={0}
                 sx={{
@@ -2340,7 +2340,7 @@ export const AppsPage: React.FC = () => {
               </Paper>
             </Grid>
 
-            <Grid item xs={6} sm={6} md={3}>
+            <Grid size={{ xs: 6, sm: 6, md: 3 }}>
               <Paper
                 elevation={0}
                 sx={{
@@ -2382,7 +2382,7 @@ export const AppsPage: React.FC = () => {
               </Paper>
             </Grid>
 
-            <Grid item xs={6} sm={6} md={3}>
+            <Grid size={{ xs: 6, sm: 6, md: 3 }}>
               <Paper
                 elevation={0}
                 sx={{
@@ -2424,7 +2424,7 @@ export const AppsPage: React.FC = () => {
               </Paper>
             </Grid>
 
-            <Grid item xs={6} sm={6} md={3}>
+            <Grid size={{ xs: 6, sm: 6, md: 3 }}>
               <Paper
                 elevation={0}
                 sx={{
@@ -2492,9 +2492,9 @@ export const AppsPage: React.FC = () => {
                 placeholder="Search apps by name, description, group, tags, note, or referenced variables..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                InputProps={{
+                slotProps={{ input: {
                   startAdornment: <Search size={16} style={{ marginRight: 8, color: "#94A3B8" }} />,
-                }}
+                } }}
                 sx={{ flex: 1, minWidth: 280 }}
               />
 
@@ -3405,7 +3405,7 @@ export const AppsPage: React.FC = () => {
             /* Full-Width Grid Cards */
             <Grid container spacing={2.5}>
               {sortedApps.map((app) => (
-                <Grid item xs={12} sm={6} md={4} lg={3} xl={2.4} key={app.id}>
+                <Grid size={{ xs: 12, sm: 6, md: 4, lg: 3, xl: 2.4 }} key={app.id}>
                   <Card
                     elevation={0}
                     onClick={() => setDetailsApp(app)}
@@ -4122,13 +4122,13 @@ export const AppsPage: React.FC = () => {
                 value={scriptSearch}
                 type="search"
                 onChange={(e) => setScriptSearch(e.target.value)}
-                InputProps={{
+                slotProps={{ input: {
                   startAdornment: (
                     <InputAdornment position="start">
                       <Search size={18} color="#94A3B8" />
                     </InputAdornment>
                   ),
-                }}
+                } }}
                 sx={{ minWidth: { xs: "100%", sm: 280 }, flexGrow: 1 }}
               />
 
@@ -4926,9 +4926,9 @@ export const AppsPage: React.FC = () => {
               placeholder="Search variables by key or description..."
               value={varSearch}
               onChange={(e) => setVarSearch(e.target.value)}
-              InputProps={{
+              slotProps={{ input: {
                 startAdornment: <Search size={16} style={{ marginRight: 8, color: "#94A3B8" }} />,
-              }}
+              } }}
               sx={{ width: { xs: "100%", sm: 360 } }}
             />
 
@@ -5147,7 +5147,6 @@ export const AppsPage: React.FC = () => {
       <Dialog
         open={varModalOpen}
         onClose={savingVar ? undefined : guardDirtyClose(isVarDirty, () => setVarModalOpen(false))}
-        disableEscapeKeyDown={isVarDirty || savingVar}
         maxWidth="sm"
         fullWidth
       >
@@ -5189,7 +5188,7 @@ export const AppsPage: React.FC = () => {
             placeholder="String value or token..."
             value={varVal}
             onChange={(e) => setVarVal(e.target.value)}
-            inputProps={{ style: { fontFamily: "monospace", fontSize: "0.85rem" } }}
+            slotProps={{ htmlInput: { style: { fontFamily: "monospace", fontSize: "0.85rem" } } }}
           />
           <TextField
             fullWidth
@@ -5301,12 +5300,11 @@ export const AppsPage: React.FC = () => {
       <Dialog
         open={modalOpen}
         onClose={savingApp ? undefined : guardDirtyClose(isAppDirty, () => setModalOpen(false))}
-        disableEscapeKeyDown={isAppDirty || savingApp}
         maxWidth="lg"
         fullWidth
-        PaperProps={{
+        slotProps={{ paper: {
           sx: { borderRadius: "16px", minHeight: "80dvh" },
-        }}
+        } }}
       >
         <DialogTitle sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", pb: 1 }}>
           <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
@@ -5485,7 +5483,7 @@ export const AppsPage: React.FC = () => {
           {modalTab === "general" && (
             <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
               <Grid container spacing={2}>
-                <Grid item xs={12} sm={6}>
+                <Grid size={{ xs: 12, sm: 6 }}>
                   <TextField
                     fullWidth
                     label="App Name"
@@ -5499,7 +5497,7 @@ export const AppsPage: React.FC = () => {
                     }
                   />
                 </Grid>
-                <Grid item xs={12} sm={6}>
+                <Grid size={{ xs: 12, sm: 6 }}>
                   <FormControl fullWidth>
                     <InputLabel>Runtime Type</InputLabel>
                     <Select
@@ -5558,13 +5556,13 @@ export const AppsPage: React.FC = () => {
                 helperText="Optional homepage/dashboard URL displayed in Node Details. Supports variables like ${NODE_IP}, ${NODE_NAME}, and custom variables."
                 value={formUrl}
                 onChange={(e) => setFormUrl(e.target.value)}
-                InputProps={{
+                slotProps={{ input: {
                   startAdornment: (
                     <InputAdornment position="start">
                       <Globe size={18} color="#64748B" />
                     </InputAdornment>
                   ),
-                }}
+                } }}
               />
 
               <NodeSelector
@@ -5696,7 +5694,7 @@ export const AppsPage: React.FC = () => {
 
               {/* Separated Fields */}
               <Grid container spacing={2}>
-                <Grid item xs={12} md={5}>
+                <Grid size={{ xs: 12, md: 5 }}>
                   <TextField
                     fullWidth
                     label="Cron Expression (Schedule)"
@@ -5707,12 +5705,12 @@ export const AppsPage: React.FC = () => {
                       setFormMain(`${e.target.value.trim()} ${formCronCmd.trim()}`.trim());
                     }}
                     helperText="5 standard fields: minute hour day-of-month month day-of-week"
-                    InputProps={{
+                    slotProps={{ input: {
                       style: { fontFamily: "monospace", fontSize: "0.88rem", fontWeight: 700 },
-                    }}
+                    } }}
                   />
                 </Grid>
-                <Grid item xs={12} md={7}>
+                <Grid size={{ xs: 12, md: 7 }}>
                   <TextField
                     fullWidth
                     label="Command Line (Executable)"
@@ -5723,9 +5721,9 @@ export const AppsPage: React.FC = () => {
                       setFormMain(`${formCronExpr.trim()} ${e.target.value.trim()}`.trim());
                     }}
                     helperText="Command or script to execute on the node at scheduled times. Supports variables like ${PORT}, ${NODE_IP}, ${NODE_NAME}"
-                    InputProps={{
+                    slotProps={{ input: {
                       style: { fontFamily: "monospace", fontSize: "0.85rem" },
-                    }}
+                    } }}
                   />
                 </Grid>
               </Grid>
@@ -5893,9 +5891,9 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                           setDockerRunCmd(e.target.value);
                           if (dockerRunError) setDockerRunError(null);
                         }}
-                        InputProps={{
+                        slotProps={{ input: {
                           style: { fontFamily: "monospace", fontSize: "0.8rem", backgroundColor: "#FFFFFF" },
-                        }}
+                        } }}
                       />
 
                       {dockerRunError && (
@@ -5998,9 +5996,9 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                           setSystemdCmd(e.target.value);
                           if (systemdError) setSystemdError(null);
                         }}
-                        InputProps={{
+                        slotProps={{ input: {
                           style: { fontFamily: "monospace", fontSize: "0.82rem", backgroundColor: "#FFFFFF" },
-                        }}
+                        } }}
                       />
 
                       {/* Live preview badge of path type */}
@@ -6043,7 +6041,7 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                         })()}
 
                       <Grid container spacing={1.5}>
-                        <Grid item xs={12} sm={4}>
+                        <Grid size={{ xs: 12, sm: 4 }}>
                           <TextField
                             fullWidth
                             size="small"
@@ -6054,7 +6052,7 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                             sx={{ "& input": { backgroundColor: "#FFFFFF" } }}
                           />
                         </Grid>
-                        <Grid item xs={12} sm={4}>
+                        <Grid size={{ xs: 12, sm: 4 }}>
                           <TextField
                             fullWidth
                             size="small"
@@ -6064,7 +6062,7 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                             sx={{ "& input": { backgroundColor: "#FFFFFF" } }}
                           />
                         </Grid>
-                        <Grid item xs={12} sm={4}>
+                        <Grid size={{ xs: 12, sm: 4 }}>
                           <TextField
                             fullWidth
                             size="small"
@@ -6179,13 +6177,13 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                 maxRows={22}
                 value={formMain}
                 onChange={(e) => setFormMain(e.target.value)}
-                inputProps={{
+                slotProps={{ htmlInput: {
                   style: {
                     fontFamily: "monospace",
                     fontSize: "0.85rem",
                     lineHeight: 1.5,
                   },
-                }}
+                } }}
                 sx={{
                   "& .MuiOutlinedInput-root": {
                     bgcolor: "#0F172A",
@@ -6224,13 +6222,13 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                 value={formEnv}
                 placeholder="KEY=VALUE&#10;PORT=8080&#10;DOMAIN=${DOMAIN}"
                 onChange={(e) => setFormEnv(e.target.value)}
-                inputProps={{
+                slotProps={{ htmlInput: {
                   style: {
                     fontFamily: "monospace",
                     fontSize: "0.85rem",
                     lineHeight: 1.5,
                   },
-                }}
+                } }}
                 sx={{
                   "& .MuiOutlinedInput-root": {
                     bgcolor: "#1E293B",
@@ -6320,12 +6318,12 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                         updated[idx].content = e.target.value;
                         setFormFiles(updated);
                       }}
-                      inputProps={{
+                      slotProps={{ htmlInput: {
                         style: {
                           fontFamily: "monospace",
                           fontSize: "0.8rem",
                         },
-                      }}
+                      } }}
                     />
                   </Paper>
                 ))
@@ -6384,13 +6382,13 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                   }
                   value={formNote}
                   onChange={(e) => setFormNote(e.target.value)}
-                  inputProps={{
+                  slotProps={{ htmlInput: {
                     style: {
                       fontFamily: "monospace",
                       fontSize: "0.85rem",
                       lineHeight: 1.5,
                     },
-                  }}
+                  } }}
                   sx={{
                     bgcolor: "#F8FAFC",
                     "& .MuiOutlinedInput-root": { bgcolor: "#F8FAFC" },
@@ -6471,7 +6469,7 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                 minRows={14}
                 maxRows={20}
                 value={interpolatedPreview || "Click 'Render Preview' above to simulate variable substitution."}
-                inputProps={{
+                slotProps={{ htmlInput: {
                   readOnly: true,
                   style: {
                     fontFamily: "monospace",
@@ -6480,7 +6478,7 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                     color: "#F8FAFC",
                     lineHeight: 1.5,
                   },
-                }}
+                } }}
               />
             </Box>
           )}
@@ -6535,7 +6533,7 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                 <>
                   {/* Version & Source Mode Selector */}
                   <Grid container spacing={2}>
-                    <Grid item xs={12} sm={4}>
+                    <Grid size={{ xs: 12, sm: 4 }}>
                       <TextField
                         label="Version"
                         size="small"
@@ -6546,7 +6544,7 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                         helperText="Available via ${VERSION} and ${RAW_VERSION}"
                       />
                     </Grid>
-                    <Grid item xs={12} sm={8}>
+                    <Grid size={{ xs: 12, sm: 8 }}>
                       <Box sx={{ display: "flex", alignItems: "center", gap: 1, height: "100%", pt: 0.5 }}>
                         <Typography variant="caption" sx={{ fontWeight: 700, color: "#475569" }}>
                           Source:
@@ -6634,7 +6632,7 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                   {formArtifactSourceMode === "github" && (
                     <Box sx={{ p: 1, bgcolor: "#F8FAFC", borderRadius: "10px", border: "1px solid #E2E8F0" }}>
                       <Grid container spacing={2}>
-                        <Grid item xs={12} sm={5}>
+                        <Grid size={{ xs: 12, sm: 5 }}>
                           <TextField
                             label="GitHub Repository"
                             size="small"
@@ -6645,7 +6643,7 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                             helperText="GitHub owner/repo"
                           />
                         </Grid>
-                        <Grid item xs={12} sm={3}>
+                        <Grid size={{ xs: 12, sm: 3 }}>
                           <TextField
                             label="Release Tag / Version"
                             size="small"
@@ -6656,7 +6654,7 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                             helperText="Default: ${VERSION} or 'latest'"
                           />
                         </Grid>
-                        <Grid item xs={12} sm={4}>
+                        <Grid size={{ xs: 12, sm: 4 }}>
                           <TextField
                             label="Asset Pattern (Optional)"
                             size="small"
@@ -6749,8 +6747,8 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                             gap: 1,
                           }}
                         >
-                          <Grid container spacing={1.5} alignItems="center">
-                            <Grid item xs={12} sm={3}>
+                          <Grid container spacing={1.5} sx={{ alignItems: "center" }}>
+                            <Grid size={{ xs: 12, sm: 3 }}>
                               <TextField
                                 label="File Name"
                                 size="small"
@@ -6765,7 +6763,7 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                                 }}
                               />
                             </Grid>
-                            <Grid item xs={12} sm={3}>
+                            <Grid size={{ xs: 12, sm: 3 }}>
                               <TextField
                                 label="Extract Path in Archive"
                                 size="small"
@@ -6781,7 +6779,7 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                                 helperText="Omit if raw binary"
                               />
                             </Grid>
-                            <Grid item xs={12} sm={3}>
+                            <Grid size={{ xs: 12, sm: 3 }}>
                               <TextField
                                 label="Target Path on Node"
                                 size="small"
@@ -6796,7 +6794,7 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                                 }}
                               />
                             </Grid>
-                            <Grid item xs={12} sm={2}>
+                            <Grid size={{ xs: 12, sm: 2 }}>
                               <FormControl size="small" fullWidth>
                                 <InputLabel>Pull Policy</InputLabel>
                                 <Select
@@ -6815,7 +6813,7 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                                 </Select>
                               </FormControl>
                             </Grid>
-                            <Grid item xs={12} sm={1} sx={{ textAlign: "right" }}>
+                            <Grid size={{ xs: 12, sm: 1 }} sx={{ textAlign: "right" }}>
                               <IconButton
                                 size="small"
                                 color="error"
@@ -6915,7 +6913,7 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                     minRows={10}
                     maxRows={14}
                     value={previewResult.script}
-                    inputProps={{
+                    slotProps={{ htmlInput: {
                       readOnly: true,
                       style: {
                         fontFamily: "monospace",
@@ -6923,7 +6921,7 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                         backgroundColor: "#0F172A",
                         color: "#F8FAFC",
                       },
-                    }}
+                    } }}
                   />
                   {previewResult.conf_d && (
                     <>
@@ -6936,7 +6934,7 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                         minRows={4}
                         maxRows={6}
                         value={previewResult.conf_d}
-                        inputProps={{
+                        slotProps={{ htmlInput: {
                           readOnly: true,
                           style: {
                             fontFamily: "monospace",
@@ -6944,7 +6942,7 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                             backgroundColor: "#1E293B",
                             color: "#F1F5F9",
                           },
-                        }}
+                        } }}
                       />
                     </>
                   )}
@@ -7021,13 +7019,13 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
         onClose={() => setArtifactCacheModalApp(null)}
         maxWidth="md"
         fullWidth
-        PaperProps={{
+        slotProps={{ paper: {
           sx: {
             borderRadius: "16px",
             boxShadow: "0 20px 40px rgba(0,0,0,0.15)",
             border: "1px solid #E2E8F0",
           },
-        }}
+        } }}
       >
         <DialogTitle
           sx={{
@@ -7088,13 +7086,13 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
         }}
         maxWidth="md"
         fullWidth
-        PaperProps={{
+        slotProps={{ paper: {
           sx: {
             borderRadius: "16px",
             boxShadow: "0 20px 40px rgba(0,0,0,0.15)",
             border: "1px solid #E2E8F0",
           },
-        }}
+        } }}
       >
         <DialogTitle
           sx={{
@@ -7220,7 +7218,7 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                           bgcolor: "#FFFFFF",
                         },
                       }}
-                      InputProps={{
+                      slotProps={{ input: {
                         startAdornment: (
                           <InputAdornment position="start">
                             <Search size={14} color="#94A3B8" />
@@ -7233,7 +7231,7 @@ ${formEnabled ? `${formCronExpr.trim() || "0 0 * * *"} ${formCronCmd.trim() || "
                             </IconButton>
                           </InputAdornment>
                         ) : null,
-                      }}
+                      } }}
                     />
                   )}
                 </Box>

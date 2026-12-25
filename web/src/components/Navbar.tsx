@@ -274,7 +274,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClose={() => setAddMenuAnchor(null)}
             anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
             transformOrigin={{ vertical: "top", horizontal: "left" }}
-            PaperProps={{
+            slotProps={{ paper: {
               sx: {
                 minWidth: 270,
                 p: 0.5,
@@ -282,7 +282,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)",
                 border: "1px solid #E2E8F0",
               },
-            }}
+            } }}
           >
             <MenuItem
               onClick={() => {
@@ -467,7 +467,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             anchorEl={updateMenuAnchor}
             open={Boolean(updateMenuAnchor)}
             onClose={() => setUpdateMenuAnchor(null)}
-            PaperProps={{
+            slotProps={{ paper: {
               sx: {
                 width: 250,
                 maxHeight: 360,
@@ -475,7 +475,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 boxShadow: "0 10px 15px -3px rgba(0, 0, 0, 0.1)",
                 border: "1px solid #E2E8F0",
               },
-            }}
+            } }}
           >
             <MenuItem
               onClick={() => {
@@ -513,9 +513,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <ListItemText
                       primary={n.name}
                       secondary={isOnline ? n.host || "SSH Host" : "Unreachable"}
-                      secondaryTypographyProps={{
+                      slotProps={{ secondary: {
                         sx: { color: isOnline ? "#64748B" : "#DC2626", fontSize: "0.7rem" },
-                      }}
+                      } }}
                     />
                   </MenuItem>
                 );
@@ -527,7 +527,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             anchorEl={unreachableAnchor}
             open={Boolean(unreachableAnchor)}
             onClose={() => setUnreachableAnchor(null)}
-            PaperProps={{
+            slotProps={{ paper: {
               sx: {
                 width: 320,
                 maxHeight: 400,
@@ -535,7 +535,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 boxShadow: "0 10px 15px -3px rgba(220, 38, 38, 0.15)",
                 border: "1px solid #FECDD3",
               },
-            }}
+            } }}
           >
             <Box sx={{ p: 1, borderBottom: "1px solid #FECDD3", backgroundColor: "#FEF2F2" }}>
               <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>

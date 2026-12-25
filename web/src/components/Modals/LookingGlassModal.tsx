@@ -797,9 +797,9 @@ export const LookingGlassModal: React.FC<LookingGlassModalProps> = ({ nodes, ini
                     value={adHocCommand}
                     onChange={(e) => setAdHocCommand(e.target.value)}
                     placeholder="e.g. ping -c 4 172.20.0.53"
-                    InputProps={{
+                    slotProps={{ input: {
                       sx: { fontFamily: "monospace", fontSize: "0.85rem", backgroundColor: "#F8FAFC" },
-                    }}
+                    } }}
                     helperText="Allowed prefixes: ping, traceroute, mtr, birdc, ip route, whois, dig"
                   />
 

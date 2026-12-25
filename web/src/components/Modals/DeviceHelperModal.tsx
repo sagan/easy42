@@ -942,7 +942,7 @@ export const DeviceHelperModal: React.FC<DeviceHelperModalProps> = ({ nodes, ini
                 placeholder="Filter tasks..."
                 value={taskFilter}
                 onChange={(e) => setTaskFilter(e.target.value)}
-                InputProps={{
+                slotProps={{ input: {
                   startAdornment: (
                     <InputAdornment position="start" sx={{ color: "text.secondary", mr: 0.5 }}>
                       <Search size={14} />
@@ -969,7 +969,7 @@ export const DeviceHelperModal: React.FC<DeviceHelperModalProps> = ({ nodes, ini
                       px: 0.5,
                     },
                   },
-                }}
+                } }}
               />
             </Box>
           </Box>

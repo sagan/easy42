@@ -292,7 +292,7 @@ export const NodeAppsTab: React.FC<NodeAppsTabProps> = ({ nodeName }) => {
             const currentAction = actionLoading[app.name];
 
             return (
-              <Grid item xs={12} key={app.id}>
+              <Grid size={{ xs: 12 }} key={app.id}>
                 <Paper
                   elevation={0}
                   sx={{
@@ -597,9 +597,9 @@ export const NodeAppsTab: React.FC<NodeAppsTabProps> = ({ nodeName }) => {
         onClose={() => setLogsModalOpen(false)}
         maxWidth="md"
         fullWidth
-        PaperProps={{
+        slotProps={{ paper: {
           sx: { borderRadius: "16px", bgcolor: "#0F172A", color: "#F8FAFC" },
-        }}
+        } }}
       >
         <DialogTitle sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", pb: 1 }}>
           <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>

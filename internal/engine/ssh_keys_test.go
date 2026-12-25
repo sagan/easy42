@@ -733,9 +733,10 @@ func TestSSHKeyRuleAllNodesTargeting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PlanSync failed: %v", err)
 	}
-	// Every node except the source must receive the matching core key in both
-	// files: the login identity in authorized_keys and the host key in known_hosts.
-	for _, name := range []string{"edge1", "edge2", "other"} {
+	// Every matched node (including the source itself) must receive the matching
+	// core key in both files: the login identity in authorized_keys and the host
+	// key in known_hosts.
+	for _, name := range []string{"core1", "edge1", "edge2", "other"} {
 		for _, tc := range []struct {
 			path string
 			key  string
@@ -748,9 +749,6 @@ func TestSSHKeyRuleAllNodesTargeting(t *testing.T) {
 				t.Fatalf("expected %s %s to include the core key via the all-nodes rule, got %+v", name, tc.path, act)
 			}
 		}
-	}
-	if act := findSSHKeyAction(actions, "core1", config.SSHAuthorizedKeysPath); act != nil {
-		t.Fatalf("source nodes must not target themselves, got %+v", act)
 	}
 }
 

@@ -212,7 +212,7 @@ export const InstallTaskModal: React.FC<InstallTaskModalProps> = ({
         onClose={onClose}
         maxWidth="md"
         fullWidth
-        PaperProps={{
+        slotProps={{ paper: {
           sx: {
             borderRadius: 1,
             bgcolor: "background.paper",
@@ -220,7 +220,7 @@ export const InstallTaskModal: React.FC<InstallTaskModalProps> = ({
             display: "flex",
             flexDirection: "column",
           },
-        }}
+        } }}
       >
         <DialogTitle
           sx={{
@@ -374,7 +374,7 @@ export const InstallTaskModal: React.FC<InstallTaskModalProps> = ({
             placeholder="Search online tasks by name, category, or description..."
             value={searchFilter}
             onChange={(e) => setSearchFilter(e.target.value)}
-            InputProps={{
+            slotProps={{ input: {
               startAdornment: (
                 <InputAdornment position="start" sx={{ color: "text.secondary", mr: 0.5 }}>
                   <Search size={15} />
@@ -392,7 +392,7 @@ export const InstallTaskModal: React.FC<InstallTaskModalProps> = ({
                 bgcolor: "background.paper",
                 fontSize: "0.85rem",
               },
-            }}
+            } }}
           />
 
           {/* Tasks List Content */}
@@ -598,7 +598,7 @@ export const InstallTaskModal: React.FC<InstallTaskModalProps> = ({
         onClose={() => setConfirmDeleteTask(null)}
         maxWidth="xs"
         fullWidth
-        PaperProps={{ sx: { borderRadius: 2.5 } }}
+        slotProps={{ paper: { sx: { borderRadius: 2.5 } } }}
       >
         <DialogTitle sx={{ fontWeight: 700 }}>Delete Custom Task?</DialogTitle>
         <DialogContent>

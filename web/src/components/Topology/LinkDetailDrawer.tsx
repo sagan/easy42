@@ -539,14 +539,14 @@ export const LinkDetailDrawer: React.FC<LinkDetailDrawerProps> = ({
       anchor="right"
       open={open}
       onClose={onClose}
-      PaperProps={{
+      slotProps={{ paper: {
         sx: {
           width: { xs: "100%", sm: 440 },
           backgroundColor: "#FFFFFF",
           borderLeft: "1px solid #E2E8F0",
           p: 1,
         },
-      }}
+      } }}
     >
       {/* Header */}
       <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1 }}>
@@ -2973,7 +2973,7 @@ export const LinkDetailDrawer: React.FC<LinkDetailDrawerProps> = ({
                 autoFocus
                 required
                 disabled={peeringAuthLoading}
-                InputProps={{
+                slotProps={{ input: {
                   endAdornment: (
                     <InputAdornment position="end">
                       <IconButton size="small" onClick={() => setShowPeeringPassword(!showPeeringPassword)} edge="end">
@@ -2981,7 +2981,7 @@ export const LinkDetailDrawer: React.FC<LinkDetailDrawerProps> = ({
                       </IconButton>
                     </InputAdornment>
                   ),
-                }}
+                } }}
               />
             </DialogContent>
             <DialogActions sx={{ px: 1, pb: 2 }}>

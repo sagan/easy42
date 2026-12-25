@@ -86,7 +86,7 @@ pub fn hash_single_content(content: &str) -> String {
     let normalized = content.replace("\r\n", "\n");
     let normalized_trimmed = normalized.trim_end();
     hasher.update(normalized_trimmed.as_bytes());
-    format!("{:x}", hasher.finalize())
+    hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 pub fn compute_sha256_of_file<P: AsRef<Path>>(path: P) -> Result<String, std::io::Error> {
@@ -100,7 +100,7 @@ pub fn compute_sha256_of_file<P: AsRef<Path>>(path: P) -> Result<String, std::io
         }
         hasher.update(&buffer[..n]);
     }
-    Ok(format!("{:x}", hasher.finalize()))
+    Ok(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
 pub fn resolve_target_path(app_name: &str, raw_target_path: &str) -> PathBuf {
@@ -2207,7 +2207,7 @@ pub fn compute_files_hash(main: &str, env: &str, files: &[(String, String)]) -> 
         hasher.update(format!("file:{}:\n{}\n", rel_path, norm_f).as_bytes());
     }
 
-    format!("{:x}", hasher.finalize())
+    hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 #[cfg(test)]
@@ -2441,7 +2441,7 @@ mod tests {
         let hash = compute_sha256_of_file(&file_path).unwrap();
         let mut hasher = Sha256::new();
         hasher.update(b"hello easy42 artifact");
-        let expected = format!("{:x}", hasher.finalize());
+        let expected: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
         assert_eq!(hash, expected);
     }
 

@@ -283,7 +283,7 @@ export const NodeCronTasksTab: React.FC<NodeCronTasksTabProps> = ({ nodeName }) 
 
       {/* KPI Cards */}
       <Grid container spacing={2}>
-        <Grid item xs={12} sm={6} md={3}>
+        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
           <Paper
             elevation={0}
             sx={{
@@ -320,7 +320,7 @@ export const NodeCronTasksTab: React.FC<NodeCronTasksTabProps> = ({ nodeName }) 
           </Paper>
         </Grid>
 
-        <Grid item xs={12} sm={6} md={3}>
+        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
           <Paper
             elevation={0}
             sx={{
@@ -357,7 +357,7 @@ export const NodeCronTasksTab: React.FC<NodeCronTasksTabProps> = ({ nodeName }) 
           </Paper>
         </Grid>
 
-        <Grid item xs={12} sm={6} md={3}>
+        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
           <Paper
             elevation={0}
             sx={{
@@ -394,7 +394,7 @@ export const NodeCronTasksTab: React.FC<NodeCronTasksTabProps> = ({ nodeName }) 
           </Paper>
         </Grid>
 
-        <Grid item xs={12} sm={6} md={3}>
+        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
           <Paper
             elevation={0}
             sx={{
@@ -479,7 +479,7 @@ export const NodeCronTasksTab: React.FC<NodeCronTasksTabProps> = ({ nodeName }) 
           {viewMode !== "table" && (
             <Grid container spacing={2.5}>
               {/* Latency Chart */}
-              <Grid item xs={12} lg={6}>
+              <Grid size={{ xs: 12, lg: 6 }}>
                 <CronLatencyChart
                   title="Ping / TCP Handshake Latency (RTT ms)"
                   points={chartPoints}
@@ -489,7 +489,7 @@ export const NodeCronTasksTab: React.FC<NodeCronTasksTabProps> = ({ nodeName }) 
               </Grid>
 
               {/* Packet Loss Chart */}
-              <Grid item xs={12} lg={6}>
+              <Grid size={{ xs: 12, lg: 6 }}>
                 <CronPacketLossChart title="Packet Loss Rate (%)" points={chartPoints} color="#DC2626" />
               </Grid>
             </Grid>
@@ -667,7 +667,7 @@ export const NodeCronTasksTab: React.FC<NodeCronTasksTabProps> = ({ nodeName }) 
         onClose={() => setInspectRecord(null)}
         maxWidth="md"
         fullWidth
-        PaperProps={{ sx: { borderRadius: 1, p: 1 } }}
+        slotProps={{ paper: { sx: { borderRadius: 1, p: 1 } } }}
       >
         <DialogTitle
           sx={{

@@ -80,15 +80,14 @@ export const RenameAppModal: React.FC<RenameAppModalProps> = ({ app, existingApp
     <Dialog
       open={open}
       onClose={saving ? undefined : guardDirtyClose(isDirty, onClose)}
-      disableEscapeKeyDown={isDirty || saving}
       maxWidth="xs"
       fullWidth
-      PaperProps={{
+      slotProps={{ paper: {
         sx: {
           borderRadius: 1,
           boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)",
         },
-      }}
+      } }}
     >
       <form onSubmit={handleRename}>
         <DialogTitle
@@ -211,9 +210,9 @@ export const RenameAppModal: React.FC<RenameAppModalProps> = ({ app, existingApp
                 )
               }
               disabled={saving}
-              InputProps={{
+              slotProps={{ input: {
                 endAdornment: canSubmit ? <CheckCircle2 size={18} color="#10B981" /> : undefined,
-              }}
+              } }}
             />
             <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", px: 0.5 }}>
               <Typography

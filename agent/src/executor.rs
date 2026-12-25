@@ -392,7 +392,7 @@ impl CommandExecutor {
         if !req.sha256_hash.is_empty() {
             let mut hasher = Sha256::new();
             hasher.update(&req.content);
-            let calculated = format!("{:x}", hasher.finalize());
+            let calculated: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
             if !calculated.eq_ignore_ascii_case(&req.sha256_hash) {
                 return (
                     false,
@@ -895,7 +895,7 @@ done"#;
                             let normalized = content.replace("\r\n", "\n");
                             let normalized_trimmed = normalized.trim_end();
                             hasher.update(normalized_trimmed.as_bytes());
-                            let hash = format!("{:x}", hasher.finalize());
+                            let hash: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
 
                             configs.insert(
                                 iface,

@@ -183,7 +183,7 @@ export const NodeMetricsDrawer: React.FC<NodeMetricsDrawerProps> = ({ open, onCl
       {/* Metrics Quick Bar */}
       {nodeLive?.metrics && (
         <Grid container spacing={1.5} sx={{ mb: 1 }}>
-          <Grid item xs={6} sm={3}>
+          <Grid size={{ xs: 6, sm: 3 }}>
             <Box sx={{ p: 1, bgcolor: "#F8FAFC", borderRadius: 1, border: "1px solid #E2E8F0" }}>
               <Typography variant="caption" sx={{ color: "#64748B" }}>
                 CPU Load
@@ -198,7 +198,7 @@ export const NodeMetricsDrawer: React.FC<NodeMetricsDrawerProps> = ({ open, onCl
               </Typography>
             </Box>
           </Grid>
-          <Grid item xs={6} sm={3}>
+          <Grid size={{ xs: 6, sm: 3 }}>
             <Box sx={{ p: 1, bgcolor: "#F8FAFC", borderRadius: 1, border: "1px solid #E2E8F0" }}>
               <Typography variant="caption" sx={{ color: "#64748B" }}>
                 RAM Usage
@@ -208,7 +208,7 @@ export const NodeMetricsDrawer: React.FC<NodeMetricsDrawerProps> = ({ open, onCl
               </Typography>
             </Box>
           </Grid>
-          <Grid item xs={6} sm={3}>
+          <Grid size={{ xs: 6, sm: 3 }}>
             <Box sx={{ p: 1, bgcolor: "#F8FAFC", borderRadius: 1, border: "1px solid #E2E8F0" }}>
               <Typography variant="caption" sx={{ color: "#64748B", display: "flex", alignItems: "center", gap: 0.5 }}>
                 <ArrowDown size={14} color="#059669" /> Inbound
@@ -219,7 +219,7 @@ export const NodeMetricsDrawer: React.FC<NodeMetricsDrawerProps> = ({ open, onCl
               </Typography>
             </Box>
           </Grid>
-          <Grid item xs={6} sm={3}>
+          <Grid size={{ xs: 6, sm: 3 }}>
             <Box sx={{ p: 1, bgcolor: "#F8FAFC", borderRadius: 1, border: "1px solid #E2E8F0" }}>
               <Typography variant="caption" sx={{ color: "#64748B", display: "flex", alignItems: "center", gap: 0.5 }}>
                 <ArrowUp size={14} color="#0891B2" /> Outbound
@@ -311,13 +311,13 @@ export const NodeMetricsDrawer: React.FC<NodeMetricsDrawerProps> = ({ open, onCl
       anchor="right"
       open={open}
       onClose={onClose}
-      PaperProps={{
+      slotProps={{ paper: {
         sx: {
           width: { sm: 550, md: 620, lg: 680 },
           bgcolor: "#F8FAFC",
           boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1)",
         },
-      }}
+      } }}
     >
       {content}
     </Drawer>

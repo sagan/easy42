@@ -566,13 +566,13 @@ export const EventsPage: React.FC = () => {
           placeholder="Filter events by node, task, target, error..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          InputProps={{
+          slotProps={{ input: {
             startAdornment: (
               <InputAdornment position="start">
                 <Search size={16} color="#94A3B8" />
               </InputAdornment>
             ),
-          }}
+          } }}
           sx={{
             flex: 1,
             "& .MuiOutlinedInput-root": {
@@ -959,7 +959,7 @@ export const EventsPage: React.FC = () => {
       <Dialog
         open={clearDialogOpen}
         onClose={() => setClearDialogOpen(false)}
-        PaperProps={{ sx: { borderRadius: "14px", p: 1 } }}
+        slotProps={{ paper: { sx: { borderRadius: "14px", p: 1 } } }}
       >
         <DialogTitle sx={{ fontWeight: 800, color: "#0F172A" }}>Clear all events?</DialogTitle>
         <DialogContent>

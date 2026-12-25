@@ -284,9 +284,8 @@ type plannedSSHKeyFile struct {
 // node and returns the desired Easy42 block per managed file.
 //
 // Only source nodes with SSH key management enabled take part, and only nodes
-// that match the destination selector are targets. A node is never its own
-// source (its own key in its own authorized_keys is useless and a known_hosts
-// entry for itself is not needed, the ssh client trusts localhost implicitly).
+// that match the destination selector are targets. A node may also be its own
+// source when matched by both selectors.
 func (m *Manager) planSSHKeyFilesForNode(cfg *config.Config, dstNode config.Node) map[string]plannedSSHKeyFile {
 	result := make(map[string]plannedSSHKeyFile)
 	if cfg == nil {
@@ -321,9 +320,6 @@ func (m *Manager) planSSHKeyFilesForNode(cfg *config.Config, dstNode config.Node
 			continue
 		}
 		for _, src := range cfg.Nodes {
-			//if src.Name == dstNode.Name {
-			//	continue
-			//}
 			// External peers (DN42/IXP) have no agent and can never publish keys.
 			// They match an "all nodes" selector but are not a gap, so they are
 			// neither sources nor "skipped" — listing 25 of them on every action

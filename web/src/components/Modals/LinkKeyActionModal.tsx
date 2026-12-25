@@ -330,7 +330,7 @@ export const LinkKeyActionModal: React.FC<LinkKeyActionModalProps> = ({
                     autoFocus
                     required
                     disabled={loading}
-                    InputProps={{
+                    slotProps={{ input: {
                       endAdornment: (
                         <InputAdornment position="end">
                           <IconButton size="small" onClick={() => setShowPassword(!showPassword)} edge="end">
@@ -338,7 +338,7 @@ export const LinkKeyActionModal: React.FC<LinkKeyActionModalProps> = ({
                           </IconButton>
                         </InputAdornment>
                       ),
-                    }}
+                    } }}
                   />
                 </Box>
               )}

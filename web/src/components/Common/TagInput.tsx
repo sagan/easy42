@@ -89,7 +89,7 @@ export default function TagInput({
         }
         setInputValue(newInputValue);
       }}
-      renderTags={(tagValue, getTagProps) =>
+      renderValue={(tagValue, getTagProps) =>
         tagValue.map((option, index) => {
           const { key, ...tagProps } = getTagProps({ index });
           return (

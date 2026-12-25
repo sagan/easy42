@@ -288,7 +288,7 @@ export const NodeScriptsTab: React.FC<NodeScriptsTabProps> = ({ nodeName }) => {
             const currentAction = actionLoading[app.name];
 
             return (
-              <Grid item xs={12} key={app.id}>
+              <Grid size={{ xs: 12 }} key={app.id}>
                 <Paper
                   elevation={0}
                   sx={{
@@ -529,7 +529,7 @@ export const NodeScriptsTab: React.FC<NodeScriptsTabProps> = ({ nodeName }) => {
         onClose={() => setLogsModalOpen(false)}
         maxWidth="md"
         fullWidth
-        PaperProps={{ sx: { borderRadius: "14px", bgcolor: "#0F172A", color: "#F8FAFC" } }}
+        slotProps={{ paper: { sx: { borderRadius: "14px", bgcolor: "#0F172A", color: "#F8FAFC" } } }}
       >
         <DialogTitle
           sx={{
@@ -678,7 +678,7 @@ export const NodeScriptsTab: React.FC<NodeScriptsTabProps> = ({ nodeName }) => {
           onClose={() => setPreviewApp(null)}
           maxWidth="md"
           fullWidth
-          PaperProps={{ sx: { borderRadius: "14px" } }}
+          slotProps={{ paper: { sx: { borderRadius: "14px" } } }}
         >
           <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, pb: 1 }}>
             <Code2 size={20} color="#059669" />

@@ -258,10 +258,9 @@ export const DNSSSHFPRulesSection: React.FC<DNSSSHFPRulesSectionProps> = ({
       <Dialog
         open={dialogOpen}
         onClose={guardDirtyClose(isDirty, () => setDialogOpen(false))}
-        disableEscapeKeyDown={isDirty}
         maxWidth="md"
         fullWidth
-        PaperProps={{ sx: { borderRadius: 2 } }}
+        slotProps={{ paper: { sx: { borderRadius: 2 } } }}
       >
         <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", pb: 1 }}>
           <Typography variant="subtitle1" sx={{ fontWeight: 700, color: "#1E293B" }}>

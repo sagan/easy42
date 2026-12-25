@@ -143,7 +143,7 @@ export const ExportPingTableModal: React.FC<ExportPingTableModalProps> = ({ open
       maxWidth="lg"
       fullWidth
       fullScreen={isMobile}
-      PaperProps={{
+      slotProps={{ paper: {
         sx: {
           borderRadius: { xs: 0, md: 1 },
           boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
@@ -154,7 +154,7 @@ export const ExportPingTableModal: React.FC<ExportPingTableModalProps> = ({ open
           flexDirection: "column",
           my: { xs: 0, sm: 1 },
         },
-      }}
+      } }}
     >
       {/* Dialog Header */}
       <DialogTitle

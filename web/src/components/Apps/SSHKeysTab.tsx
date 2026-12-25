@@ -231,11 +231,10 @@ const SSHKeyRuleDialog: React.FC<{
     <Dialog
       open={open}
       onClose={guardDirtyClose(isDirty, onClose)}
-      disableEscapeKeyDown={isDirty}
       maxWidth="md"
       fullWidth
       fullScreen={isMobile}
-      PaperProps={{ sx: { borderRadius: "16px" } }}
+      slotProps={{ paper: { sx: { borderRadius: "16px" } } }}
     >
       <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, pb: 1 }}>
         <Box
@@ -563,7 +562,7 @@ const SSHKeyRuleKeysDialog: React.FC<{
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth PaperProps={{ sx: { borderRadius: "16px" } }}>
+    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth slotProps={{ paper: { sx: { borderRadius: "16px" } } }}>
       <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1.2, pb: 1 }}>
         <Box
           sx={{
@@ -1316,7 +1315,7 @@ export const SSHKeysTab: React.FC = () => {
             placeholder="Filter by node, key or comment…"
             value={keySearch}
             onChange={(e) => setKeySearch(e.target.value)}
-            InputProps={{
+            slotProps={{ input: {
               startAdornment: (
                 <InputAdornment position="start">
                   <Search size={15} />
@@ -1329,7 +1328,7 @@ export const SSHKeysTab: React.FC = () => {
                   </IconButton>
                 </InputAdornment>
               ) : undefined,
-            }}
+            } }}
             sx={{ ml: "auto", width: { xs: "100%", sm: 300 } }}
           />
         </Box>

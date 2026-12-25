@@ -72,7 +72,7 @@ pub fn hash_hosts_block(block: &str) -> String {
     }
     let mut hasher = Sha256::new();
     hasher.update(trimmed.as_bytes());
-    format!("{:x}", hasher.finalize())
+    hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Extracts the easy42 block and its SHA-256 hash from hosts file content.

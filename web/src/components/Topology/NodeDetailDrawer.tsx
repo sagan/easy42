@@ -296,14 +296,14 @@ export const NodeDetailDrawer: React.FC<NodeDetailDrawerProps> = ({
       anchor="right"
       open={open}
       onClose={onClose}
-      PaperProps={{
+      slotProps={{ paper: {
         sx: {
           width: { xs: "100%", sm: 420 },
           backgroundColor: "#FFFFFF",
           borderLeft: "1px solid #E2E8F0",
           p: 1,
         },
-      }}
+      } }}
     >
       {/* Header */}
       <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1 }}>

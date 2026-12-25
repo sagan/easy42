@@ -844,7 +844,6 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
     <Dialog
       open={open}
       onClose={saving ? undefined : guardDirtyClose(isDirty, onClose)}
-      disableEscapeKeyDown={isDirty || saving}
       maxWidth="md"
       fullWidth
       fullScreen={isMobile}
@@ -2170,13 +2169,13 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
                     }
                     helperText="Idempotent custom network script executed by the system network manager when the interface becomes routable (networkd-dispatcher on systemd, /etc/network/interfaces on Alpine, or /etc/hotplug.d/iface/99-easy42 on OpenWrt). Use 'Configure Network' Device Helper task to apply this config to nodes."
                     disabled={saving}
-                    InputProps={{
+                    slotProps={{ input: {
                       sx: {
                         fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
                         fontSize: "0.82rem",
                         bgcolor: "#F8FAFC",
                       },
-                    }}
+                    } }}
                   />
                 </Box>
 
@@ -2290,13 +2289,13 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
                     }
                     helperText="Custom /etc/hosts records for this node. Merged with global extra hosts and cluster node IP hosts (priority: node extra hosts > global extra hosts > Easy42 node IP hosts). Use '-' as IP to unset host(s)."
                     disabled={saving}
-                    InputProps={{
+                    slotProps={{ input: {
                       sx: {
                         fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
                         fontSize: "0.82rem",
                         bgcolor: "#F8FAFC",
                       },
-                    }}
+                    } }}
                   />
                 </Box>
 
@@ -2613,9 +2612,9 @@ export const AddNodeModal: React.FC<AddNodeModalProps> = ({
                               value={hook.content}
                               onChange={(e) => handleUpdateConfigHook(hook.id, "content", e.target.value)}
                               fullWidth
-                              inputProps={{
+                              slotProps={{ htmlInput: {
                                 style: { fontFamily: "monospace", fontSize: "0.78rem" },
-                              }}
+                              } }}
                             />
                           </Box>
                         );

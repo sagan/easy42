@@ -130,13 +130,13 @@ export const TaskSourceModal: React.FC<TaskSourceModalProps> = ({ open, onClose,
       maxWidth="lg"
       fullWidth
       fullScreen={isMobile}
-      PaperProps={{
+      slotProps={{ paper: {
         sx: {
           borderRadius: { xs: 0, sm: 1 },
           height: { xs: "100%", sm: "85vh" },
           maxHeight: { xs: "100%", sm: 850 },
         },
-      }}
+      } }}
     >
       {/* Dialog Header */}
       <DialogTitle

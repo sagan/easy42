@@ -28,12 +28,12 @@ export default function FreeTextField({ value, onChange, options, label, sx, ...
           // Catches raw manual typing
           onChange={(e) => onChange(e.target.value)}
           slotProps={{
-            ...params.InputProps,
+            ...params.slotProps,
             input: {
-              ...params.InputProps,
+              ...params.slotProps.input,
               endAdornment: (
                 <>
-                  {params.InputProps.endAdornment}
+                  {params.slotProps.input.endAdornment}
                   <InputAdornment position="end">
                     <IconButton
                       title="Copy"

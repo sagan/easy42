@@ -423,13 +423,13 @@ export const NodeSelector: React.FC<NodeSelectorProps> = ({
               placeholder="Filter nodes by name, IP, tag…"
               value={nodeQuery}
               onChange={(e) => setNodeQuery(e.target.value)}
-              InputProps={{
+              slotProps={{ input: {
                 startAdornment: <Search size={15} color="#94A3B8" style={{ marginRight: 6 }} />,
                 endAdornment: nodeQuery ? (
                   <X size={14} color="#94A3B8" style={{ cursor: "pointer" }} onClick={() => setNodeQuery("")} />
                 ) : undefined,
                 sx: { height: 32, fontSize: "0.8rem", bgcolor: "#FFFFFF" },
-              }}
+              } }}
             />
             <Button
               size="small"
@@ -583,10 +583,10 @@ export const NodeSelector: React.FC<NodeSelectorProps> = ({
               placeholder="Filter tags…"
               value={tagQuery}
               onChange={(e) => setTagQuery(e.target.value)}
-              InputProps={{
+              slotProps={{ input: {
                 startAdornment: <Search size={15} color="#94A3B8" style={{ marginRight: 6 }} />,
                 sx: { height: 32, fontSize: "0.8rem", bgcolor: "#FFFFFF" },
-              }}
+              } }}
             />
             <Button
               size="small"
@@ -653,10 +653,10 @@ export const NodeSelector: React.FC<NodeSelectorProps> = ({
             value={tagValue}
             onChange={(e) => commit({ tag: splitList(e.target.value) })}
             sx={{ mt: 0.8 }}
-            InputProps={{
+            slotProps={{ input: {
               startAdornment: <Tag size={15} color="#8B5CF6" style={{ marginRight: 6 }} />,
               sx: { bgcolor: "#FFFFFF" },
-            }}
+            } }}
           />
         </Box>
       )}
@@ -728,11 +728,13 @@ export const NodeSelector: React.FC<NodeSelectorProps> = ({
               error ||
               'JSON object, e.g. {"name":"node-a,node-b"}, {"tag":"edge,prod"}, {"env:NODE_IP":"10.0.0.1"} or {"all":"1"}. {} matches no node.'
             }
-            inputProps={{
-              style: { fontFamily: mono.fontFamily, fontSize: "0.8rem" },
-            }}
-            FormHelperTextProps={{
-              sx: { fontFamily: customError ? mono.fontFamily : undefined },
+            slotProps={{
+              htmlInput: {
+                style: { fontFamily: mono.fontFamily, fontSize: "0.8rem" },
+              },
+              formHelperText: {
+                sx: { fontFamily: customError ? mono.fontFamily : undefined },
+              },
             }}
             sx={{ "& textarea": { bgcolor: "#FFFFFF" } }}
           />

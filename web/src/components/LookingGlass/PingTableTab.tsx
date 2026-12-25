@@ -503,7 +503,7 @@ export const PingTableTab: React.FC<PingTableTabProps> = ({ nodes }) => {
               anchorEl={historyAnchorEl}
               open={Boolean(historyAnchorEl)}
               onClose={() => setHistoryAnchorEl(null)}
-              PaperProps={{
+              slotProps={{ paper: {
                 sx: {
                   minWidth: 260,
                   maxWidth: 380,
@@ -513,7 +513,7 @@ export const PingTableTab: React.FC<PingTableTabProps> = ({ nodes }) => {
                   border: "1px solid #E2E8F0",
                   py: 0.5,
                 },
-              }}
+              } }}
               transformOrigin={{ horizontal: "left", vertical: "top" }}
               anchorOrigin={{ horizontal: "left", vertical: "bottom" }}
             >

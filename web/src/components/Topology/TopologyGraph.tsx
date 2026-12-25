@@ -16,7 +16,7 @@ import {
   OnNodeDrag,
   Viewport,
   OnMoveEnd,
-  NodeChange,
+  NodeChangeset,
 } from "@xyflow/react";
 import {
   Box,
@@ -655,7 +655,7 @@ const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
           anchorEl={addMenuAnchor}
           open={Boolean(addMenuAnchor)}
           onClose={() => setAddMenuAnchor(null)}
-          PaperProps={{
+          slotProps={{ paper: {
             sx: {
               mt: 0.75,
               minWidth: 160,
@@ -664,7 +664,7 @@ const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
               border: "1px solid #E2E8F0",
               p: 0.5,
             },
-          }}
+          } }}
         >
           {onAddNode && (
             <MenuItem
@@ -815,7 +815,7 @@ const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
           }}
           transitionDuration={{ enter: 0, exit: 100 }}
           disableAutoFocusItem
-          PaperProps={{
+          slotProps={{ paper: {
             sx: {
               mt: 0.75,
               minWidth: 260,
@@ -825,7 +825,7 @@ const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
               border: "1px solid #E2E8F0",
               p: 0.5,
             },
-          }}
+          } }}
         >
           <MenuItem
             onClick={() => {
@@ -1216,7 +1216,7 @@ const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
           anchorEl={lodMenuAnchor}
           open={Boolean(lodMenuAnchor)}
           onClose={() => setLodMenuAnchor(null)}
-          PaperProps={{
+          slotProps={{ paper: {
             sx: {
               mt: 0.75,
               minWidth: 230,
@@ -1225,7 +1225,7 @@ const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
               border: "1px solid #E2E8F0",
               p: 0.75,
             },
-          }}
+          } }}
         >
           <Box sx={{ px: 1, py: 0.5 }}>
             <Typography
@@ -2903,11 +2903,11 @@ export const TopologyGraph: React.FC<TopologyGraphProps> = ({
 
   // Handle dimensions change when resizing blocks
   const handleNodesChange = useCallback(
-    (changes: NodeChange[]) => {
+    (changes: NodeChangeset<FlowNode>) => {
       if (isDiagramLocked) {
-        const filtered = changes.filter((c) => c.type !== "position" && c.type !== "dimensions");
+        const filtered = changes.toArray().filter((c) => c.type !== "position" && c.type !== "dimensions");
         if (filtered.length > 0) {
-          onNodesChange(filtered);
+          onNodesChange(new NodeChangeset(filtered));
         }
         return;
       }

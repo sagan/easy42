@@ -805,14 +805,14 @@ export const NodeDetailPage: React.FC = () => {
           placeholder="Filter nodes..."
           value={sidebarSearch}
           onChange={(e) => setSidebarSearch(e.target.value)}
-          InputProps={{
+          slotProps={{ input: {
             startAdornment: (
               <InputAdornment position="start">
                 <Search size={15} color="#94A3B8" />
               </InputAdornment>
             ),
             sx: { height: 34, fontSize: "0.8rem", bgcolor: "#F8FAFC" },
-          }}
+          } }}
         />
       </Box>
 
@@ -1090,7 +1090,7 @@ export const NodeDetailPage: React.FC = () => {
         anchor="left"
         open={mobileDrawerOpen}
         onClose={() => setMobileDrawerOpen(false)}
-        PaperProps={{ sx: { width: 210, bgcolor: "#FFFFFF" } }}
+        slotProps={{ paper: { sx: { width: 210, bgcolor: "#FFFFFF" } } }}
       >
         {sidebarContent}
       </Drawer>
@@ -1208,7 +1208,7 @@ export const NodeDetailPage: React.FC = () => {
               anchorEl={moreMenuAnchor}
               open={Boolean(moreMenuAnchor)}
               onClose={() => setMoreMenuAnchor(null)}
-              PaperProps={{ sx: { minWidth: 200, borderRadius: 1, p: 0.5, boxShadow: "0 10px 25px rgba(0,0,0,0.1)" } }}
+              slotProps={{ paper: { sx: { minWidth: 200, borderRadius: 1, p: 0.5, boxShadow: "0 10px 25px rgba(0,0,0,0.1)" } } }}
             >
               <MenuItem
                 onClick={() => {
@@ -1905,7 +1905,7 @@ export const NodeDetailPage: React.FC = () => {
 
             <Grid container spacing={3}>
               {/* Configuration Specifications */}
-              <Grid item xs={12} md={7}>
+              <Grid size={{ xs: 12, md: 7 }}>
                 <Paper
                   elevation={0}
                   sx={{ p: 1, borderRadius: 1, bgcolor: "#FFFFFF", border: "1px solid #E2E8F0", height: "100%" }}
@@ -2363,7 +2363,7 @@ export const NodeDetailPage: React.FC = () => {
               </Grid>
 
               {/* Host & Agent Details */}
-              <Grid item xs={12} md={5} sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+              <Grid size={{ xs: 12, md: 5 }} sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
                 <Paper
                   elevation={0}
                   sx={{
@@ -2740,13 +2740,16 @@ export const NodeDetailPage: React.FC = () => {
                         {...params}
                         label="Interface"
                         size="small"
-                        InputProps={{
-                          ...params.InputProps,
-                          startAdornment: (
-                            <InputAdornment position="start">
-                              <Network size={15} color="#4F46E5" />
-                            </InputAdornment>
-                          ),
+                        slotProps={{
+                          ...params.slotProps,
+                          input: {
+                            ...params.slotProps.input,
+                            startAdornment: (
+                              <InputAdornment position="start">
+                                <Network size={15} color="#4F46E5" />
+                              </InputAdornment>
+                            ),
+                          },
                         }}
                       />
                     )}
@@ -2813,7 +2816,7 @@ export const NodeDetailPage: React.FC = () => {
             ) : (
               <Grid container spacing={2.5}>
                 {/* 1. CPU Utilization */}
-                <Grid item xs={12} lg={6}>
+                <Grid size={{ xs: 12, lg: 6 }}>
                   <MetricAreaChart
                     title="CPU Utilization"
                     data={cpuData}
@@ -2827,7 +2830,7 @@ export const NodeDetailPage: React.FC = () => {
                 </Grid>
 
                 {/* 2. Memory Utilization */}
-                <Grid item xs={12} lg={6}>
+                <Grid size={{ xs: 12, lg: 6 }}>
                   <MetricAreaChart
                     title="Memory Utilization (Used / Total)"
                     data={memData}
@@ -2843,7 +2846,7 @@ export const NodeDetailPage: React.FC = () => {
                 </Grid>
 
                 {/* 3. Network Bandwidth (Traffic Rates) */}
-                <Grid item xs={12} lg={6}>
+                <Grid size={{ xs: 12, lg: 6 }}>
                   <MetricAreaChart
                     title={
                       selectedInterface || currentDisplayInterface
@@ -2863,7 +2866,7 @@ export const NodeDetailPage: React.FC = () => {
                 </Grid>
 
                 {/* 4. Network Traffics (Accumulated Usage) */}
-                <Grid item xs={12} lg={6}>
+                <Grid size={{ xs: 12, lg: 6 }}>
                   <MetricAreaChart
                     title={
                       selectedInterface || currentDisplayInterface
@@ -2883,7 +2886,7 @@ export const NodeDetailPage: React.FC = () => {
                 </Grid>
 
                 {/* 5. System Load Average */}
-                <Grid item xs={12} lg={12}>
+                <Grid size={{ xs: 12, lg: 12 }}>
                   <MetricAreaChart
                     title="System Load Average"
                     data={loadDataPoints}
@@ -3330,7 +3333,7 @@ export const NodeDetailPage: React.FC = () => {
                     const isPhysical = ((inf.flags ?? 0) & 2) !== 0;
 
                     return (
-                      <Grid item xs={12} sm={6} md={4} key={inf.name}>
+                      <Grid size={{ xs: 12, sm: 6, md: 4 }} key={inf.name}>
                         <Box
                           sx={{
                             p: 1,
@@ -3447,7 +3450,7 @@ export const NodeDetailPage: React.FC = () => {
               </Box>
 
               <Grid container spacing={2}>
-                <Grid item xs={12} sm={3}>
+                <Grid size={{ xs: 12, sm: 3 }}>
                   <Box sx={{ p: 1, bgcolor: "#F8FAFC", borderRadius: 1, border: "1px solid #E2E8F0" }}>
                     <Typography variant="caption" sx={{ color: "#64748B", fontWeight: 600 }}>
                       Export Table
@@ -3458,7 +3461,7 @@ export const NodeDetailPage: React.FC = () => {
                   </Box>
                 </Grid>
 
-                <Grid item xs={12} sm={3}>
+                <Grid size={{ xs: 12, sm: 3 }}>
                   <Box sx={{ p: 1, bgcolor: "#F8FAFC", borderRadius: 1, border: "1px solid #E2E8F0" }}>
                     <Typography variant="caption" sx={{ color: "#64748B", fontWeight: 600 }}>
                       External Export Table
@@ -3469,7 +3472,7 @@ export const NodeDetailPage: React.FC = () => {
                   </Box>
                 </Grid>
 
-                <Grid item xs={12} sm={3}>
+                <Grid size={{ xs: 12, sm: 3 }}>
                   <Box sx={{ p: 1, bgcolor: "#F8FAFC", borderRadius: 1, border: "1px solid #E2E8F0" }}>
                     <Typography variant="caption" sx={{ color: "#64748B", fontWeight: 600 }}>
                       Target Config Path
@@ -3480,7 +3483,7 @@ export const NodeDetailPage: React.FC = () => {
                   </Box>
                 </Grid>
 
-                <Grid item xs={12} sm={3}>
+                <Grid size={{ xs: 12, sm: 3 }}>
                   <Box sx={{ p: 1, bgcolor: "#F8FAFC", borderRadius: 1, border: "1px solid #E2E8F0" }}>
                     <Typography variant="caption" sx={{ color: "#64748B", fontWeight: 600 }}>
                       FlapAlerted Peering
@@ -3501,7 +3504,7 @@ export const NodeDetailPage: React.FC = () => {
                   </Box>
                 </Grid>
 
-                <Grid item xs={12} sm={3}>
+                <Grid size={{ xs: 12, sm: 3 }}>
                   <Box sx={{ p: 1, bgcolor: "#F8FAFC", borderRadius: 1, border: "1px solid #E2E8F0" }}>
                     <Typography variant="caption" sx={{ color: "#64748B", fontWeight: 600 }}>
                       Manage /etc/hosts
@@ -3535,7 +3538,7 @@ export const NodeDetailPage: React.FC = () => {
                   </Box>
                 </Grid>
 
-                <Grid item xs={12} sm={3}>
+                <Grid size={{ xs: 12, sm: 3 }}>
                   <Box
                     sx={{
                       p: 1,
@@ -3566,7 +3569,7 @@ export const NodeDetailPage: React.FC = () => {
                   </Box>
                 </Grid>
 
-                <Grid item xs={12} sm={3}>
+                <Grid size={{ xs: 12, sm: 3 }}>
                   <Box
                     sx={{
                       p: 1,
@@ -3744,7 +3747,7 @@ export const NodeDetailPage: React.FC = () => {
               </Box>
 
               <Grid container spacing={2}>
-                <Grid item xs={12} sm={6}>
+                <Grid size={{ xs: 12, sm: 6 }}>
                   <Box sx={{ p: 1, bgcolor: "#F8FAFC", borderRadius: 1, border: "1px solid #E2E8F0" }}>
                     <Typography variant="caption" sx={{ color: "#64748B", fontWeight: 600 }}>
                       Target Rules File
@@ -3755,7 +3758,7 @@ export const NodeDetailPage: React.FC = () => {
                   </Box>
                 </Grid>
 
-                <Grid item xs={12} sm={6}>
+                <Grid size={{ xs: 12, sm: 6 }}>
                   <Box sx={{ p: 1, bgcolor: "#F8FAFC", borderRadius: 1, border: "1px solid #E2E8F0" }}>
                     <Typography variant="caption" sx={{ color: "#64748B", fontWeight: 600 }}>
                       Firewall Backend Status
@@ -3936,7 +3939,7 @@ export const NodeDetailPage: React.FC = () => {
 
               {/* Status Details Grid */}
               <Grid container spacing={2}>
-                <Grid item xs={12} sm={6} md={3}>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                   <Box sx={{ p: 1, bgcolor: "#F8FAFC", borderRadius: 1, border: "1px solid #E2E8F0" }}>
                     <Typography variant="caption" sx={{ color: "#64748B", fontWeight: 600 }}>
                       Installation Status
@@ -3950,7 +3953,7 @@ export const NodeDetailPage: React.FC = () => {
                   </Box>
                 </Grid>
 
-                <Grid item xs={12} sm={6} md={3}>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                   <Box sx={{ p: 1, bgcolor: "#F8FAFC", borderRadius: 1, border: "1px solid #E2E8F0" }}>
                     <Typography variant="caption" sx={{ color: "#64748B", fontWeight: 600 }}>
                       Agent Version
@@ -3983,7 +3986,7 @@ export const NodeDetailPage: React.FC = () => {
                   </Box>
                 </Grid>
 
-                <Grid item xs={12} sm={6} md={3}>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                   <Box sx={{ p: 1, bgcolor: "#F8FAFC", borderRadius: 1, border: "1px solid #E2E8F0" }}>
                     <Typography variant="caption" sx={{ color: "#64748B", fontWeight: 600 }}>
                       Operating Mode
@@ -3994,7 +3997,7 @@ export const NodeDetailPage: React.FC = () => {
                   </Box>
                 </Grid>
 
-                <Grid item xs={12} sm={6} md={3}>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                   <Box sx={{ p: 1, bgcolor: "#F8FAFC", borderRadius: 1, border: "1px solid #E2E8F0" }}>
                     <Typography variant="caption" sx={{ color: "#64748B", fontWeight: 600 }}>
                       Last Communication
@@ -4459,14 +4462,14 @@ export const NodeDetailPage: React.FC = () => {
         anchorEl={linkMenuAnchor?.el}
         open={Boolean(linkMenuAnchor)}
         onClose={() => setLinkMenuAnchor(null)}
-        PaperProps={{
+        slotProps={{ paper: {
           sx: {
             borderRadius: 1,
             boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)",
             border: "1px solid #E2E8F0",
             minWidth: 200,
           },
-        }}
+        } }}
       >
         <MenuItem
           onClick={() => {

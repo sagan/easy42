@@ -1194,7 +1194,7 @@ pub fn hash_block(block: &str) -> String {
     }
     let mut hasher = Sha256::new();
     hasher.update(trimmed.as_bytes());
-    format!("{:x}", hasher.finalize())
+    hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 pub fn extract_block(content: &str) -> Option<(String, String)> {

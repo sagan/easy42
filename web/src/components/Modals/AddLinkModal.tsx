@@ -1113,7 +1113,6 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
     <Dialog
       open={open}
       onClose={submitting ? undefined : guardDirtyClose(isDirty, onClose)}
-      disableEscapeKeyDown={isDirty || submitting}
       maxWidth="md"
       fullWidth
       fullScreen={isMobile}
@@ -1648,7 +1647,7 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
                     minRows={2}
                     size="small"
                     placeholder={linkToEdit ? "" : "Leave blank to generate automatically"}
-                    InputProps={{ sx: { fontFamily: "monospace", fontSize: "0.75rem" } }}
+                    slotProps={{ input: { sx: { fontFamily: "monospace", fontSize: "0.75rem" } } }}
                   />
                   <TextField
                     label={`${toNodeName || "To"} parameters (JSON)`}
@@ -1658,7 +1657,7 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
                     minRows={2}
                     size="small"
                     placeholder={linkToEdit ? "" : "Leave blank to generate automatically"}
-                    InputProps={{ sx: { fontFamily: "monospace", fontSize: "0.75rem" } }}
+                    slotProps={{ input: { sx: { fontFamily: "monospace", fontSize: "0.75rem" } } }}
                   />
                 </Box>
               )}
@@ -1729,8 +1728,10 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
                               ? "Leave blank to keep existing PSK, or enter a new 32-byte Base64 key to overwrite."
                               : "Leave blank to auto-generate a secure random 32-byte Base64 PSK."
                           }
-                          FormHelperTextProps={{ sx: { fontSize: "0.68rem" } }}
-                          inputProps={{ style: { fontFamily: "monospace", fontSize: "0.8rem" } }}
+                          slotProps={{
+                            htmlInput: { style: { fontFamily: "monospace", fontSize: "0.8rem" } },
+                            formHelperText: { sx: { fontSize: "0.68rem" } },
+                          }}
                         />
                       </Box>
                     )}
@@ -2276,13 +2277,13 @@ export const AddLinkModal: React.FC<AddLinkModalProps> = ({
                           ? "Resolved from external peer's entrypoints"
                           : "Peer has no endpoint host; WireGuard will await incoming connection"
                     }
-                    InputProps={{
+                    slotProps={{ input: {
                       sx: {
                         backgroundColor: "#FFFFFF",
                         fontWeight: 600,
                         color: resolvedExtIp ? "#6D28D9" : resolvedExtEP ? "#059669" : "#94A3B8",
                       },
-                    }}
+                    } }}
                   />
                   <TextFieldWithCopy
                     label="Remote Port"

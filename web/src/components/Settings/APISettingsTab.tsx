@@ -550,13 +550,13 @@ export const APISettingsTab: React.FC = () => {
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           sx={{ minWidth: 300, bgcolor: "#FFFFFF" }}
-          InputProps={{
+          slotProps={{ input: {
             startAdornment: (
               <InputAdornment position="start">
                 <Search size={16} color="#94A3B8" />
               </InputAdornment>
             ),
-          }}
+          } }}
         />
 
         <Button
@@ -873,12 +873,11 @@ export const APISettingsTab: React.FC = () => {
       <Dialog
         open={dialogOpen}
         onClose={saving ? undefined : guardDirtyClose(isDirty, () => setDialogOpen(false))}
-        disableEscapeKeyDown={isDirty || saving}
         maxWidth="md"
         fullWidth
-        PaperProps={{
+        slotProps={{ paper: {
           sx: { borderRadius: 1, maxHeight: "90vh" },
-        }}
+        } }}
       >
         <DialogTitle
           sx={{
@@ -929,7 +928,7 @@ export const APISettingsTab: React.FC = () => {
                 fullWidth
                 size="small"
                 helperText={`URL Path: /api/custom/${formId.trim() || "<id>"}`}
-                InputProps={{
+                slotProps={{ input: {
                   sx: { fontFamily: "monospace" },
                   endAdornment: (
                     <InputAdornment position="end">
@@ -940,7 +939,7 @@ export const APISettingsTab: React.FC = () => {
                       </Tooltip>
                     </InputAdornment>
                   ),
-                }}
+                } }}
               />
             </Box>
 
@@ -1062,7 +1061,7 @@ export const APISettingsTab: React.FC = () => {
                   ? "Requests to this endpoint must include 'Authorization: Bearer <token>' or '?token=<token>'"
                   : "Public access: anyone can query this endpoint without authentication"
               }
-              InputProps={{
+              slotProps={{ input: {
                 sx: { fontFamily: formToken ? "monospace" : "inherit" },
                 endAdornment: (
                   <InputAdornment position="end">
@@ -1090,7 +1089,7 @@ export const APISettingsTab: React.FC = () => {
                     </Tooltip>
                   </InputAdornment>
                 ),
-              }}
+              } }}
             />
           </Box>
 
@@ -1220,7 +1219,7 @@ export const APISettingsTab: React.FC = () => {
                   opacity: 1,
                 },
               }}
-              inputProps={{
+              slotProps={{ htmlInput: {
                 style: {
                   fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
                   fontSize: "0.85rem",
@@ -1228,7 +1227,7 @@ export const APISettingsTab: React.FC = () => {
                   color: "#F8FAFC",
                   WebkitTextFillColor: "#F8FAFC",
                 },
-              }}
+              } }}
             />
           </Box>
 
@@ -1339,7 +1338,7 @@ export const APISettingsTab: React.FC = () => {
                 label="Method"
                 value={testMethod}
                 onChange={(e) => setTestMethod(e.target.value)}
-                SelectProps={{ native: true }}
+                slotProps={{ select: { native: true } }}
                 sx={{ width: 110 }}
               >
                 <option value="GET">GET</option>

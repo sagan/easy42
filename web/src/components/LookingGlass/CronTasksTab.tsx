@@ -491,7 +491,7 @@ export const CronTasksTab: React.FC<CronTasksTabProps> = ({ nodes, onExecuteNow 
                           mb: 0.5,
                         }}
                       />
-                      <Typography variant="caption" display="block" sx={{ color: "#64748B" }}>
+                      <Typography variant="caption" sx={{ display: "block", color: "#64748B" }}>
                         {describeCronExpr(task.cron_expr)}
                       </Typography>
                     </Box>
@@ -579,10 +579,9 @@ export const CronTasksTab: React.FC<CronTasksTabProps> = ({ nodes, onExecuteNow 
       <Dialog
         open={modalOpen}
         onClose={saving ? undefined : guardDirtyClose(isDirty, () => setModalOpen(false))}
-        disableEscapeKeyDown={isDirty || saving}
         maxWidth="md"
         fullWidth
-        PaperProps={{ sx: { borderRadius: 1, p: 1 } }}
+        slotProps={{ paper: { sx: { borderRadius: 1, p: 1 } } }}
       >
         <DialogTitle
           sx={{
@@ -699,7 +698,7 @@ export const CronTasksTab: React.FC<CronTasksTabProps> = ({ nodes, onExecuteNow 
               fullWidth
               value={formCount}
               onChange={(e) => setFormCount(e.target.value)}
-              inputProps={{ min: 1, max: maxProbeCount }}
+              slotProps={{ htmlInput: { min: 1, max: maxProbeCount } }}
               helperText={
                 isHTTPType
                   ? `Number of HTTP requests per run (1-${maxProbeCount}, default 1)`
@@ -713,7 +712,7 @@ export const CronTasksTab: React.FC<CronTasksTabProps> = ({ nodes, onExecuteNow 
               fullWidth
               value={formTimeout}
               onChange={(e) => setFormTimeout(e.target.value)}
-              inputProps={{ min: 1, max: 60 }}
+              slotProps={{ htmlInput: { min: 1, max: 60 } }}
               helperText="Maximum execution timeout in seconds"
             />
           </Box>

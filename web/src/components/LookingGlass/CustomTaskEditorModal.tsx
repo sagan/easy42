@@ -166,7 +166,7 @@ export const CustomTaskEditorModal: React.FC<CustomTaskEditorModalProps> = ({ op
   };
 
   return (
-    <Dialog open={open} onClose={guardDirtyClose(isDirty, onClose)} disableEscapeKeyDown={isDirty} maxWidth="md" fullWidth>
+    <Dialog open={open} onClose={guardDirtyClose(isDirty, onClose)} maxWidth="md" fullWidth>
       <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", pb: 1 }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
           <Box
@@ -270,9 +270,9 @@ export const CustomTaskEditorModal: React.FC<CustomTaskEditorModalProps> = ({ op
             value={commandTmpl}
             onChange={(e) => setCommandTmpl(e.target.value)}
             placeholder="e.g. ping -c {{count}} {{target}}"
-            InputProps={{
+            slotProps={{ input: {
               sx: { fontFamily: "monospace", fontSize: "0.85rem", backgroundColor: "#F8FAFC" },
-            }}
+            } }}
             helperText="Allowed command prefixes: ping, tcp_ping, traceroute, mtr, birdc, ip route, whois, dig"
           />
         </Box>
@@ -370,7 +370,7 @@ export const CustomTaskEditorModal: React.FC<CustomTaskEditorModalProps> = ({ op
                     onChange={(e) =>
                       handleUpdateParam(idx, { key: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "") })
                     }
-                    InputProps={{ sx: { fontFamily: "monospace", fontSize: "0.8rem" } }}
+                    slotProps={{ input: { sx: { fontFamily: "monospace", fontSize: "0.8rem" } } }}
                   />
 
                   <TextField

@@ -247,7 +247,7 @@ export const AppLayout: React.FC = () => {
                   <Box sx={{ display: "flex", alignItems: "center", gap: 0.8 }}>
                     <Tooltip
                       arrow
-                      componentsProps={{
+                      slotProps={{
                         tooltip: {
                           sx: {
                             bgcolor: "#0F172A",
@@ -638,7 +638,7 @@ export const AppLayout: React.FC = () => {
                     </ListItemIcon>
                     <ListItemText
                       primary={item.label}
-                      primaryTypographyProps={{ fontSize: "0.9rem", fontWeight: isActive ? 700 : 500 }}
+                      slotProps={{ primary: { sx: { fontSize: "0.9rem", fontWeight: isActive ? 700 : 500 } } }}
                     />
                   </ListItemButton>
                 </ListItem>
@@ -682,7 +682,7 @@ export const AppLayout: React.FC = () => {
                 </ListItemIcon>
                 <ListItemText
                   primary="Events"
-                  primaryTypographyProps={{ fontSize: "0.9rem", fontWeight: currentPath === "/events" ? 700 : 500 }}
+                  slotProps={{ primary: { sx: { fontSize: "0.9rem", fontWeight: currentPath === "/events" ? 700 : 500 } } }}
                 />
                 {unreadEventsCount > 0 && (
                   <Chip
@@ -726,8 +726,7 @@ export const AppLayout: React.FC = () => {
                         ? `Avg Route Changes: ${flapAlertedMetrics.AverageRouteChanges90}`
                         : undefined
                     }
-                    primaryTypographyProps={{ fontSize: "0.9rem", fontWeight: 700 }}
-                    secondaryTypographyProps={{ fontSize: "0.75rem", color: "#0891B2" }}
+                    slotProps={{ primary: { sx: { fontSize: "0.9rem", fontWeight: 700 } }, secondary: { sx: { fontSize: "0.75rem", color: "#0891B2" } } }}
                   />
                   {flapAlertedMetrics?.AverageRouteChanges90 !== undefined && (
                     <Chip

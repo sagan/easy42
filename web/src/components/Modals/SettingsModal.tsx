@@ -2138,13 +2138,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                         value={globalBirdPreSnippet}
                         onChange={(e) => setGlobalBirdPreSnippet(e.target.value)}
                         disabled={networkSaving}
-                        InputProps={{
+                        slotProps={{ input: {
                           sx: {
                             fontFamily: "monospace",
                             fontSize: "0.82rem",
                             bgcolor: "#FFFFFF",
                           },
-                        }}
+                        } }}
                         helperText="Inserted into the early position of bird_easy42.conf (before policy pre-snippets) across all nodes."
                       />
                     </Box>
@@ -2203,13 +2203,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                         value={globalBirdImportFilter}
                         onChange={(e) => setGlobalBirdImportFilter(e.target.value)}
                         disabled={networkSaving}
-                        InputProps={{
+                        slotProps={{ input: {
                           sx: {
                             fontFamily: "monospace",
                             fontSize: "0.82rem",
                             bgcolor: "#FFFFFF",
                           },
-                        }}
+                        } }}
                         helperText="Executed before accepting valid routes on import across all BGP sessions and peer templates cluster-wide."
                       />
                     </Box>
@@ -2268,13 +2268,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                         value={globalBirdExportFilter}
                         onChange={(e) => setGlobalBirdExportFilter(e.target.value)}
                         disabled={networkSaving}
-                        InputProps={{
+                        slotProps={{ input: {
                           sx: {
                             fontFamily: "monospace",
                             fontSize: "0.82rem",
                             bgcolor: "#FFFFFF",
                           },
-                        }}
+                        } }}
                         helperText="Executed before exporting routes to peers across all BGP sessions and peer templates cluster-wide."
                       />
                     </Box>
@@ -2295,13 +2295,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                         value={globalBirdPostSnippet}
                         onChange={(e) => setGlobalBirdPostSnippet(e.target.value)}
                         disabled={networkSaving}
-                        InputProps={{
+                        slotProps={{ input: {
                           sx: {
                             fontFamily: "monospace",
                             fontSize: "0.82rem",
                             bgcolor: "#FFFFFF",
                           },
-                        }}
+                        } }}
                         helperText="Appended near the end of bird_easy42.conf (after policy post-snippets, before node-scope bird_hooks) across all nodes."
                       />
                     </Box>
@@ -3038,13 +3038,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                     placeholder="Search templates..."
                     value={templateSearch}
                     onChange={(e) => setTemplateSearch(e.target.value)}
-                    InputProps={{
+                    slotProps={{ input: {
                       startAdornment: (
                         <InputAdornment position="start">
                           <Search size={15} color="#94A3B8" />
                         </InputAdornment>
                       ),
-                    }}
+                    } }}
                     fullWidth
                   />
                 </Box>
@@ -4553,10 +4553,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                             size="small"
                             value={rawRetentionDraft}
                             onChange={(e) => setRawRetentionDraft(e.target.value)}
-                            InputProps={{
+                            slotProps={{ input: {
                               endAdornment: <InputAdornment position="end">days</InputAdornment>,
                               inputProps: { min: 1, max: 30 },
-                            }}
+                            } }}
                             sx={{ width: 170, bgcolor: "#FFFFFF" }}
                           />
                           <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
@@ -4606,10 +4606,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                             size="small"
                             value={retentionDraft}
                             onChange={(e) => setRetentionDraft(e.target.value)}
-                            InputProps={{
+                            slotProps={{ input: {
                               endAdornment: <InputAdornment position="end">days</InputAdornment>,
                               inputProps: { min: 1, max: 3650 },
-                            }}
+                            } }}
                             sx={{ width: 170, bgcolor: "#FFFFFF" }}
                           />
                           <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
@@ -5007,7 +5007,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                           type={showTgToken ? "text" : "password"}
                           value={tgBotToken}
                           onChange={(e) => setTgBotToken(e.target.value)}
-                          InputProps={{
+                          slotProps={{ input: {
                             endAdornment: (
                               <InputAdornment position="end">
                                 <IconButton size="small" onClick={() => setShowTgToken(!showTgToken)} edge="end">
@@ -5021,7 +5021,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                               bgcolor: "#F8FAFC",
                               "& fieldset": { borderColor: "#CBD5E1" },
                             },
-                          }}
+                          } }}
                         />
                         <Typography
                           variant="caption"
@@ -5056,14 +5056,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                           placeholder="e.g. 123456789"
                           value={tgAdminID}
                           onChange={(e) => setTgAdminID(e.target.value.replace(/\D/g, ""))}
-                          InputProps={{
+                          slotProps={{ input: {
                             sx: {
                               fontFamily: "monospace",
                               fontSize: "0.85rem",
                               bgcolor: "#F8FAFC",
                               "& fieldset": { borderColor: "#CBD5E1" },
                             },
-                          }}
+                          } }}
                         />
                         <Typography
                           variant="caption"
@@ -5111,14 +5111,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                           placeholder="e.g. https://easy42.example.com"
                           value={tgServerURL}
                           onChange={(e) => setTgServerURL(e.target.value)}
-                          InputProps={{
+                          slotProps={{ input: {
                             sx: {
                               fontFamily: "monospace",
                               fontSize: "0.85rem",
                               bgcolor: "#F8FAFC",
                               "& fieldset": { borderColor: "#CBD5E1" },
                             },
-                          }}
+                          } }}
                         />
                         <Typography
                           variant="caption"
@@ -5408,7 +5408,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                         fullWidth
                         size="small"
                         value={`${window.location.origin}${integrations.endpoint || "/metrics"}`}
-                        InputProps={{
+                        slotProps={{ input: {
                           readOnly: true,
                           sx: {
                             fontFamily: "monospace",
@@ -5416,7 +5416,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                             bgcolor: "#F8FAFC",
                             "& fieldset": { borderColor: "#CBD5E1" },
                           },
-                        }}
+                        } }}
                       />
                       <Button
                         variant="outlined"
@@ -5490,7 +5490,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                         size="small"
                         type={showAuthToken ? "text" : "password"}
                         value={integrations.prometheus_auth_token || ""}
-                        InputProps={{
+                        slotProps={{ input: {
                           readOnly: true,
                           endAdornment: (
                             <InputAdornment position="end">
@@ -5505,7 +5505,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                             bgcolor: "#F8FAFC",
                             "& fieldset": { borderColor: "#CBD5E1" },
                           },
-                        }}
+                        } }}
                       />
                       <Button
                         variant="outlined"
@@ -5810,7 +5810,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
           onClose={() => !resettingToken && setResetTokenConfirmOpen(false)}
           maxWidth="xs"
           fullWidth
-          PaperProps={{ sx: { borderRadius: 1, p: 1 } }}
+          slotProps={{ paper: { sx: { borderRadius: 1, p: 1 } } }}
         >
           <DialogTitle sx={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 1, color: "#0F172A" }}>
             <AlertCircle size={22} color="#D97706" />
@@ -6640,7 +6640,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
         <Dialog
           open={policyDialogOpen}
           onClose={guardDirtyClose(isPolicyDirty, () => setPolicyDialogOpen(false))}
-          disableEscapeKeyDown={isPolicyDirty}
           maxWidth="md"
           fullWidth
         >
@@ -7323,13 +7322,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                     value={policyBirdPreSnippet}
                     onChange={(e) => setPolicyBirdPreSnippet(e.target.value)}
                     disabled={policyDialogMode === "view" || policyDialogSaving}
-                    InputProps={{
+                    slotProps={{ input: {
                       sx: {
                         fontFamily: "monospace",
                         fontSize: "0.82rem",
                         bgcolor: "#FFFFFF",
                       },
-                    }}
+                    } }}
                     helperText="Inserted into the early position of bird_easy42.conf (before node-scope bird_hooks_pre) on nodes that have links using this policy."
                   />
                 </Box>
@@ -7390,13 +7389,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                     value={policyBirdImportFilter}
                     onChange={(e) => setPolicyBirdImportFilter(e.target.value)}
                     disabled={policyDialogMode === "view" || policyDialogSaving}
-                    InputProps={{
+                    slotProps={{ input: {
                       sx: {
                         fontFamily: "monospace",
                         fontSize: "0.82rem",
                         bgcolor: "#FFFFFF",
                       },
-                    }}
+                    } }}
                     helperText="Executed before accepting valid routes on import. Can adjust bgp_local_pref, add/remove BGP communities, or reject matching routes."
                   />
                 </Box>
@@ -7457,13 +7456,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                     value={policyBirdExportFilter}
                     onChange={(e) => setPolicyBirdExportFilter(e.target.value)}
                     disabled={policyDialogMode === "view" || policyDialogSaving}
-                    InputProps={{
+                    slotProps={{ input: {
                       sx: {
                         fontFamily: "monospace",
                         fontSize: "0.82rem",
                         bgcolor: "#FFFFFF",
                       },
-                    }}
+                    } }}
                     helperText="Executed before exporting routes to the peer. Can strip private communities, add export tags, or prepend AS path."
                   />
                 </Box>
@@ -7484,13 +7483,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                     value={policyBirdPostSnippet}
                     onChange={(e) => setPolicyBirdPostSnippet(e.target.value)}
                     disabled={policyDialogMode === "view" || policyDialogSaving}
-                    InputProps={{
+                    slotProps={{ input: {
                       sx: {
                         fontFamily: "monospace",
                         fontSize: "0.82rem",
                         bgcolor: "#FFFFFF",
                       },
-                    }}
+                    } }}
                     helperText="Appended at the end of bird_easy42.conf (before node-scope bird_hooks) on nodes that have links using this policy."
                   />
                 </Box>
@@ -7528,7 +7527,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
         <Dialog
           open={templateDialogOpen}
           onClose={guardDirtyClose(isTemplateDirty, () => setTemplateDialogOpen(false))}
-          disableEscapeKeyDown={isTemplateDirty}
           maxWidth="md"
           fullWidth
         >
@@ -7641,9 +7639,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                   value={templateContent}
                   onChange={(e) => setTemplateContent(e.target.value)}
                   disabled={templateDialogSaving}
-                  InputProps={{
+                  slotProps={{ input: {
                     readOnly: templateDialogMode === "view",
-                  }}
+                  }, htmlInput: {
+                    style: {
+                      fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                      fontSize: "0.82rem",
+                      lineHeight: 1.5,
+                      color: "#F8FAFC",
+                      WebkitTextFillColor: "#F8FAFC",
+                    },
+                  } }}
                   fullWidth
                   sx={{
                     "& .MuiInputBase-root": {
@@ -7675,15 +7681,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onLogoutA
                     "& .MuiInputBase-input.Mui-disabled": {
                       color: "#94A3B8 !important",
                       WebkitTextFillColor: "#94A3B8 !important",
-                    },
-                  }}
-                  inputProps={{
-                    style: {
-                      fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-                      fontSize: "0.82rem",
-                      lineHeight: 1.5,
-                      color: "#F8FAFC",
-                      WebkitTextFillColor: "#F8FAFC",
                     },
                   }}
                 />

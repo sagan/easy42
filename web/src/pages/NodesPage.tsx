@@ -943,7 +943,7 @@ export const NodesPage: React.FC = () => {
     >
       {/* Fleet Overview Top Summary Banner */}
       <Grid container spacing={1}>
-        <Grid item xs={6} sm={6} md={3}>
+        <Grid size={{ xs: 6, sm: 6, md: 3 }}>
           <Paper
             elevation={0}
             sx={{
@@ -998,7 +998,7 @@ export const NodesPage: React.FC = () => {
           </Paper>
         </Grid>
 
-        <Grid item xs={6} sm={6} md={3}>
+        <Grid size={{ xs: 6, sm: 6, md: 3 }}>
           <Paper
             elevation={0}
             sx={{
@@ -1075,7 +1075,7 @@ export const NodesPage: React.FC = () => {
           </Paper>
         </Grid>
 
-        <Grid item xs={6} sm={6} md={3}>
+        <Grid size={{ xs: 6, sm: 6, md: 3 }}>
           <Paper
             elevation={0}
             sx={{
@@ -1124,7 +1124,7 @@ export const NodesPage: React.FC = () => {
           </Paper>
         </Grid>
 
-        <Grid item xs={6} sm={6} md={3}>
+        <Grid size={{ xs: 6, sm: 6, md: 3 }}>
           <Paper
             elevation={0}
             sx={{
@@ -1211,14 +1211,14 @@ export const NodesPage: React.FC = () => {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               fullWidth
-              InputProps={{
+              slotProps={{ input: {
                 startAdornment: (
                   <InputAdornment position="start">
                     <Search size={16} color="#94A3B8" />
                   </InputAdornment>
                 ),
                 sx: { borderRadius: 1, bgcolor: "#F8FAFC", fontSize: "0.875rem" },
-              }}
+              } }}
             />
           </Box>
 
@@ -1513,7 +1513,7 @@ export const NodesPage: React.FC = () => {
       {urlView === "cards" && (
         <Grid container spacing={2}>
           {sortedNodes.length === 0 && (
-            <Grid item xs={12}>
+            <Grid size={{ xs: 12 }}>
               <Paper
                 elevation={0}
                 sx={{
@@ -1575,7 +1575,7 @@ export const NodesPage: React.FC = () => {
             const nodeBlocks = nodeBlocksMap.get(n.name) || [];
 
             return (
-              <Grid item xs={12} sm={6} md={4} lg={3} xl={2.4} key={n.name}>
+              <Grid size={{ xs: 12, sm: 6, md: 4, lg: 3, xl: 2.4 }} key={n.name}>
                 <Paper
                   elevation={0}
                   onClick={() => navigate(`/nodes/${encodeURIComponent(n.name)}`)}

@@ -64,19 +64,6 @@ export const theme = createTheme({
             transform: "translateY(-1px)",
           },
         },
-        containedPrimary: {
-          backgroundColor: "#4F46E5",
-          "&:hover": {
-            backgroundColor: "#4338CA",
-          },
-        },
-        containedSecondary: {
-          backgroundColor: "#0891B2",
-          "&:hover": {
-            backgroundColor: "#0E7490",
-            boxShadow: "0 4px 12px rgba(8, 145, 178, 0.25)",
-          },
-        },
         outlined: {
           borderColor: "#E2E8F0",
           color: "#334155",
@@ -86,6 +73,27 @@ export const theme = createTheme({
           },
         },
       },
+      variants: [
+        {
+          props: { variant: "contained", color: "primary" },
+          style: {
+            backgroundColor: "#4F46E5",
+            "&:hover": {
+              backgroundColor: "#4338CA",
+            },
+          },
+        },
+        {
+          props: { variant: "contained", color: "secondary" },
+          style: {
+            backgroundColor: "#0891B2",
+            "&:hover": {
+              backgroundColor: "#0E7490",
+              boxShadow: "0 4px 12px rgba(8, 145, 178, 0.25)",
+            },
+          },
+        },
+      ],
     },
     MuiPaper: {
       styleOverrides: {

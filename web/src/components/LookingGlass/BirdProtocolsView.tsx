@@ -160,13 +160,13 @@ export const BirdProtocolsView: React.FC<BirdProtocolsViewProps> = ({ protocols 
           placeholder="Filter protocols..."
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
-          InputProps={{
+          slotProps={{ input: {
             startAdornment: (
               <InputAdornment position="start">
                 <Search size={14} color="#94A3B8" />
               </InputAdornment>
             ),
-          }}
+          } }}
           sx={{
             width: { xs: "100%", sm: 220 },
             "& .MuiOutlinedInput-root": {

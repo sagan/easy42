@@ -84,7 +84,7 @@ pub fn hash_cron_block(block: &str) -> String {
     }
     let mut hasher = Sha256::new();
     hasher.update(trimmed.as_bytes());
-    format!("{:x}", hasher.finalize())
+    hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Updates the crontab content by replacing or appending the EASY42 block.

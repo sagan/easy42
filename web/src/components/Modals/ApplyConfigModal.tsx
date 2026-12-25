@@ -871,13 +871,13 @@ export const ApplyConfigModal: React.FC<ApplyConfigModalProps> = ({
       maxWidth="lg"
       fullWidth
       fullScreen={isMobile}
-      PaperProps={{
+      slotProps={{ paper: {
         sx: {
           borderRadius: { xs: 0, sm: 1 },
           height: { xs: "100%", sm: "85vh" },
           m: { xs: 0, sm: 1 },
         },
-      }}
+      } }}
     >
       <DialogTitle
         sx={{
@@ -1273,7 +1273,7 @@ export const ApplyConfigModal: React.FC<ApplyConfigModalProps> = ({
               value={content}
               onChange={(e) => setContent(e.target.value)}
               placeholder="Paste JSON or YAML config change snippet here..."
-              InputProps={{
+              slotProps={{ input: {
                 sx: {
                   fontFamily: "monospace",
                   fontSize: "13px",
@@ -1281,7 +1281,7 @@ export const ApplyConfigModal: React.FC<ApplyConfigModalProps> = ({
                   backgroundColor: "#F8FAFC",
                   "& textarea": { resize: "vertical" },
                 },
-              }}
+              } }}
             />
 
             {/* Quick Save Snippet Bar */}
@@ -1306,7 +1306,7 @@ export const ApplyConfigModal: React.FC<ApplyConfigModalProps> = ({
                 onChange={(e) => setSnippetName(e.target.value)}
                 sx={{ flex: 1, backgroundColor: "#FFFFFF" }}
                 helperText={isExistingSnippet ? "Will overwrite existing snippet with this name" : undefined}
-                FormHelperTextProps={{ sx: { color: "#D97706", fontWeight: 500 } }}
+                slotProps={{ formHelperText: { sx: { color: "#D97706", fontWeight: 500 } } }}
               />
               <TextField
                 size="small"
